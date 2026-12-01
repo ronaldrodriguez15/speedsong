@@ -64,6 +64,21 @@ class TopProductsTest extends TestCase
         $this->getJson('/api/points-of-sale/bodega/top-products')->assertOk()->assertJsonCount(10, 'data.products')
             ->assertJsonPath('data.product_count', 13)->assertJsonPath('data.products.0.id', 'kit:12')->assertJsonPath('data.products.1.id', 'item:12')->assertJsonPath('data.products.9.rank', 10);
     }
+    public function test_custom_limits_reuse_ranking_and_reject_invalid_counts(): void
+    {
+        $this->actingAs(User::factory()->create(['point_ids' => array_keys(config('points_of_sale'))]));
+        Http::fake(['*' => Http::response([$this->sale(1, array_map(fn ($id) => $this->item($id, $id), range(1, 20)))], 200)]);
+        foreach ([3, 5, 10, 15, 17, 25] as $limit) {
+            $this->getJson("/api/points-of-sale/bodega/top-products?limit=$limit")->assertOk()
+                ->assertJsonCount(min($limit, 20), 'data.products')->assertJsonPath('data.products.0.id', 'item:20')
+                ->assertJsonPath('data.product_count', 20);
+        }
+        foreach (['0', '-1', '1.5', 'abc'] as $limit) {
+            $this->getJson("/api/points-of-sale/bodega/top-products?limit=$limit")->assertUnprocessable();
+        }
+        Http::assertSentCount(1);
+    }
+
     public function test_empty_or_refunded_products_and_invalid_details(): void
     {
         $this->actingAs(User::factory()->create(['point_ids' => array_keys(config('points_of_sale'))]));

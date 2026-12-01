@@ -46,6 +46,22 @@ class PointOfSaleSalesTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_contado_has_separate_totals_and_records(): void
+    {
+        $this->admin();
+        Http::fake(['*' => Http::response([
+            $this->sale(1, '100', [' CONTADO ' => '60', 'Efectivo' => '40']),
+            $this->sale(2, '-10', ['Contado' => '-10']),
+        ], 200)]);
+        $response = $this->getJson('/api/points-of-sale/bodega/sales')->assertOk()
+            ->assertJsonPath('data.payments.contado', 50)->assertJsonPath('data.payments.cash', 40)
+            ->assertJsonPath('data.payments.other', 0)->assertJsonPath('data.payment_difference', 0);
+        $snapshot = $response->json('data.snapshot_id');
+        $this->getJson("/api/points-of-sale/bodega/sales/records?snapshot=$snapshot&method=contado")
+            ->assertOk()->assertJsonPath('total', 2)->assertJsonPath('amount', 50);
+        Http::assertSentCount(1);
+    }
+
     public function test_paginated_split_payments_returns_exclusions_and_cache(): void
     {
         $this->admin();

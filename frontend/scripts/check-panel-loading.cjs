@@ -18,6 +18,13 @@ const sales = { total: 10, sale_count: 1, payments: { cash: 10 } };
 const load = (metric = 'sales', points = sources, signal = new AbortController().signal, progress = () => {}) => loadPanelMetric(metric, points, 'today', true, signal, progress);
 (async () => {
   let calls = 0;
+  const range = { start_date: '2026-11-01', end_date: '2026-11-30' };
+  request = async (_, config) => {
+    assert.equal(config.params.start_date, range.start_date);
+    assert.equal(config.params.end_date, range.end_date);
+    return { data: { data: sales } };
+  };
+  await loadPanelMetric('sales', sources, 'today', true, new AbortController().signal, () => {}, range);
   request = async () => { calls++; return { data: { data: sales } }; };
   let result = await load();
   assert.equal(result.loading, false); assert.equal(result.data.total, 20); assert.equal(calls, 2);

@@ -1,3 +1,4 @@
+import { getDateRange } from '../services/dateRange';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Boxes, Download, Search, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ReferenceSearch } from '../components/ReferenceSearch';
@@ -31,7 +32,7 @@ export function Inventario() {
     const controller = new AbortController(); request.current = controller;
     setLoading(true); setError(''); setData(null); setPage(nextPage);
     try {
-      const response = await api.get('/inventory', { params: { ...query, point, page: nextPage }, signal: controller.signal, timeout: 90000, feedback: false });
+      const response = await api.get('/inventory', { params: { ...getDateRange('/inventario'), ...query, point, page: nextPage }, signal: controller.signal, timeout: 90000, feedback: false });
       if (!controller.signal.aborted) setData(response.data.data);
     } catch (e: any) { if (!controller.signal.aborted) setError(e.response?.data?.message || 'No se pudo consultar el inventario. Intenta nuevamente.'); }
     finally { if (!controller.signal.aborted) setLoading(false); }
@@ -39,7 +40,7 @@ export function Inventario() {
   async function download() {
     if (!data) return;
     setExporting(true); setError('');
-    try { const response = await api.get('/inventory', { params: { search: data.search, field: data.field, point: data.points.length === 1 ? data.points[0].id : 'all', export: 1 }, timeout: 90000, feedback: false }); await (await import('../services/inventoryExcel')).exportInventory(response.data.data); }
+    try { const response = await api.get('/inventory', { params: { ...getDateRange('/inventario'), search: data.search, field: data.field, point: data.points.length === 1 ? data.points[0].id : 'all', export: 1 }, timeout: 90000, feedback: false }); await (await import('../services/inventoryExcel')).exportInventory(response.data.data); }
     catch { setError('No fue posible generar el Excel. Intenta nuevamente.'); }
     finally { setExporting(false); }
   }

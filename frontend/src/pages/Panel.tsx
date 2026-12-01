@@ -1,3 +1,5 @@
+import { canView } from "../lib/modules";
+import { getDateRange } from "../services/dateRange";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -37,7 +39,7 @@ export function Panel() {
   const canViewSales = pointsOfSale.length > 0;
   const [point, setPoint] = useState("all");
   const [period, setPeriod] = useState<(typeof periods)[number]["id"]>("today");
-  const periodDescription = periods.find(
+  const periodDescription = getDateRange('/').start_date ? `del ${getDateRange('/').start_date} al ${getDateRange('/').end_date}` : periods.find(
     (item) => item.id === period,
   )!.description;
   const [refresh, setRefresh] = useState(0);
@@ -53,16 +55,16 @@ export function Panel() {
       const previous = cache.current.get(key);
       setter({ ...previous, loading: true, error: undefined, note: "Consultando puntos de venta…" });
       const result = await loadPanelMetric(metric, sources, period, point === "all", controller.signal,
-        note => { if (!controller.signal.aborted) setter({ ...previous, loading: true, note }); });
+        note => { if (!controller.signal.aborted) setter({ ...previous, loading: true, note }); }, getDateRange('/'));
       if (controller.signal.aborted) return;
       if (result.data) cache.current.set(key, result);
       setter(result.error && previous?.data ? { ...result, data: previous.data, note: "Se conserva la última consulta correcta; no se pudo actualizar." } : result);
     };
     void load("sales", setSales);
-    void load("receivables", setCredit);
-    void load("top-products", setTop);
+    if (canView(user, "/cartera")) void load("receivables", setCredit);
+    if (canView(user, "/mas-vendidos")) void load("top-products", setTop);
     return () => controller.abort();
-  }, [point, period, refresh, pointsOfSale, user?.id]);
+  }, [point, period, refresh, pointsOfSale, user]);
   const cards = [
     ...(canViewSales
       ? [
@@ -70,7 +72,7 @@ export function Panel() {
             label: `Ventas netas ${periodDescription}`,
             value: sales.data ? formatCurrency(sales.data.total) : "—",
             state: sales,
-            href: user?.is_admin ? "/cierre" : "/",
+            href: canView(user, "/cierre") ? "/cierre" : "/",
             icon: ClipboardCheck,
           },
           {
@@ -159,7 +161,7 @@ export function Panel() {
         className="space-y-5"
       >
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {cards.map((card) => (
+          {cards.filter(card => canView(user, card.href)).map((card) => (
             <Link key={card.label} to={card.href} className="card p-5">
               <card.icon size={22} className="text-brand-500" />
               <p className="mt-4 text-xs text-slate-500">{card.label}</p>
@@ -181,7 +183,7 @@ export function Panel() {
           ))}
         </div>
         <div className="grid gap-5 xl:grid-cols-2">
-          <section className="card p-5">
+          {canView(user, "/mas-vendidos") && <section className="card p-5">
             <h3 className="font-semibold">
               Productos destacados {periodDescription}
             </h3>
@@ -231,7 +233,7 @@ export function Panel() {
             >
               Ver top 10 y otros periodos <ArrowUpRight size={16} />
             </Link>
-          </section>
+          </section>}
           <section className="card p-5">
             <h3 className="font-semibold">
               {canViewSales
@@ -274,7 +276,7 @@ export function Panel() {
                   title: "Revisar créditos y descargar reportes",
                   icon: Wallet,
                 },
-              ].map((item) => (
+              ].filter(item => canView(user, item.href)).map((item) => (
                 <Link
                   key={item.href}
                   to={item.href}

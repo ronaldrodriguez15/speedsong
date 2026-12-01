@@ -1,3 +1,4 @@
+import { getDateRange } from '../services/dateRange';
 import { useAllowedPoints } from "./PointOfSaleSelector";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { AllPointsSummary } from './AllPointsSummary';
@@ -9,7 +10,7 @@ import { SalesRecordsModal, type SalesDetailSelection } from "./SalesRecordsModa
 interface SalesSummary {
   snapshot_id: string;
   point: string; date: string; start_date: string; end_date: string; total: number; sale_count: number; updated_at: string;
-  payments: { cash: number; transfer: number; nequi: number; credit: number; other: number };
+  payments: { contado: number; cash: number; transfer: number; nequi: number; credit: number; other: number };
   other_methods: Record<string, number>; payment_difference: number;
 }
 const periods = [
@@ -23,6 +24,7 @@ const displayDate = (date: string) => new Intl.DateTimeFormat("es-CO", { day: "n
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const money = (value: number) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 2 }).format(value);
 const methods = [
+  { key: "contado", label: "Contado", icon: Banknote, color: "bg-teal-50 text-teal-600 dark:bg-teal-950 dark:text-teal-400", bar: "bg-teal-500" },
   { key: "cash", label: "Efectivo", icon: Banknote, color: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400", bar: "bg-emerald-500" },
   { key: "transfer", label: "Transferencia", icon: ArrowRightLeft, color: "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400", bar: "bg-blue-500" },
   { key: "nequi", label: "Nequi", icon: Smartphone, color: "bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-950 dark:text-fuchsia-400", bar: "bg-fuchsia-500" },
@@ -67,7 +69,7 @@ export function PointOfSaleTabs() {
     }
     setLoading(true);
     api.get<{ data: SalesSummary }>(`/points-of-sale/${points[selected].id}/sales`, {
-      params: { period }, timeout: 60000,
+      params: { ...getDateRange('/cierre'), period }, timeout: 60000,
       signal: controller.signal,
       feedback: false,
     }).then(({ data }) => {

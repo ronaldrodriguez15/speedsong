@@ -14,6 +14,7 @@ class InventoryController extends Controller
     public function index(Request $request)
     {
         $data = $request->validate(['search' => ['nullable', 'string', 'max:2200'], 'field' => ['required', 'in:product_id,item_number'], 'page' => ['nullable', 'integer', 'min:1'], 'export' => ['nullable', 'boolean'], 'point' => ['nullable', \Illuminate\Validation\Rule::in(['all', ...array_keys(config('points_of_sale'))])]]);
+        $range = \App\Support\DateRange::read($request);
         $terms = collect(preg_split('/[,;\r\n]+/', $data['search'] ?? ''))->map(fn ($term) => trim($term))->filter(fn ($term) => $term !== '')->unique(fn ($term) => mb_strtoupper($term))->values()->all();
         if (count($terms) > 20 || array_filter($terms, fn ($term) => mb_strlen($term) > 100)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['search' => 'Ingresa hasta 20 referencias, de máximo 100 caracteres cada una.']);
@@ -28,9 +29,9 @@ class InventoryController extends Controller
         foreach ($points as $point) if (empty($point['api_key']) || parse_url($point['url'], PHP_URL_SCHEME) !== 'https') return response()->json(['message' => 'La configuración de las sedes está incompleta.'], 503);
         try {
             if (!$request->boolean('export')) {
-                return response()->json(['data' => app(InventoryPage::class)->get($points, $terms, $field, (int) ($data['page'] ?? 1))]);
+                return response()->json(['data' => app(InventoryPage::class)->get($points, $terms, $field, (int) ($data['page'] ?? 1), $range)]);
             }
-            $result = Cache::remember('inventory-export-v6:'.hash('sha256', json_encode([$points, $search, $field])), 300, function () use ($points, $search, $terms, $field) {
+            $result = Cache::remember('inventory-export-v6:'.hash('sha256', json_encode([$points, $search, $field, $range])), 300, function () use ($points, $search, $terms, $field, $range) {
                 $rows = []; $seen = []; $started = microtime(true);
                 foreach ($terms ?: [''] as $term) {
                     $offsets = array_fill_keys(array_keys($points), 0);
@@ -55,6 +56,7 @@ class InventoryController extends Controller
                                 if (isset($seen[$id][$item['item_id']])) continue;
                                 $seen[$id][$item['item_id']] = true;
                                 if (InventoryPage::hidden($item)) continue;
+                                if (!\App\Support\DateRange::includes($item['last_modified'] ?? null, $range)) continue;
                                 $reference = trim((string) ($item[$field] ?? ''));
                                 // Missing references remain separate; local item IDs cannot identify products across stores.
                                 $key = count($points) === 1 || $reference === '' ? "$id:{$item['item_id']}" : 'ref:'.mb_strtoupper($reference);

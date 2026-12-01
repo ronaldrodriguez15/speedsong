@@ -1,3 +1,5 @@
+import { getDateRange } from '../services/dateRange';
+import { modules, defaultModules } from "../lib/modules";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, apiError } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
@@ -6,7 +8,7 @@ import { pointsOfSale } from "../components/PointOfSaleSelector";
 import { motion } from "framer-motion";
 import { UserPlus, Pencil, Trash2, Save, X, Search, LoaderCircle, ShieldCheck, UserRound, ChevronLeft, ChevronRight, RefreshCw, Mail, UsersRound } from "lucide-react";
 interface UserPage { data: AuthUser[]; current_page: number; last_page: number; total: number; }
-const emptyForm = { name: "", email: "", password: "", password_confirmation: "", is_admin: false, point_ids: [] as string[] };
+const emptyForm = { name: "", email: "", password: "", password_confirmation: "", is_admin: false, module_ids: [...defaultModules], point_ids: [] as string[] };
 export function Usuarios() {
   const { user, refreshUser } = useAuth();
   const [result, setResult] = useState<UserPage | null>(null);
@@ -46,7 +48,7 @@ export function Usuarios() {
     const controller = new AbortController();
     setLoading(true); setError("");
     const timer = setTimeout(() => {
-      api.get<UserPage>("/users", { params: { search, page }, signal: controller.signal, feedback: false })
+      api.get<UserPage>("/users", { params: { ...getDateRange('/usuarios'), search, page }, signal: controller.signal, feedback: false })
         .then(({data}) => {
           if (page > data.last_page) setPage(data.last_page);
           else setResult(data);
@@ -58,7 +60,7 @@ export function Usuarios() {
   }, [search, page, version, user?.is_admin]);
   if (!user?.is_admin) return <p className="rounded-xl bg-white dark:bg-slate-900 p-6">Solo los administradores pueden gestionar usuarios.</p>;
   function startEdit(item: AuthUser | null) {
-    setEditing(item); setForm(item ? { ...emptyForm, name: item.name, email: item.email, is_admin: item.is_admin, point_ids: item.point_ids ?? [] } : emptyForm);
+    setEditing(item); setForm(item ? { ...emptyForm, name: item.name, email: item.email, is_admin: item.is_admin, module_ids: item.module_ids ?? [...defaultModules], point_ids: item.point_ids ?? [] } : emptyForm);
     setError(""); setNotice(""); setOpen(true);
   }
   async function save(event: FormEvent) {
@@ -107,7 +109,7 @@ export function Usuarios() {
         <label>Contraseña {editing && "(vacía para conservar)"}<input className="field mt-1" type="password" autoComplete="new-password" required={!editing} minLength={8} maxLength={255} value={form.password} onChange={e => setForm({...form, password:e.target.value})} /></label>
         <label>Confirmar contraseña<input className="field mt-1" type="password" autoComplete="new-password" required={Boolean(form.password)} value={form.password_confirmation} onChange={e => setForm({...form, password_confirmation:e.target.value})} /></label>
         <div className="space-y-3 sm:col-span-2">
-          <p className="font-semibold">Rol y puntos de venta</p>
+          <p className="font-semibold">Módulos permitidos</p><div className="grid gap-3 sm:grid-cols-2">{modules.map(module => <label key={module.id} className="flex items-center gap-3 rounded-xl border p-3 dark:border-slate-700"><input type="checkbox" className="h-5 w-5 accent-brand-500" disabled={form.is_admin} checked={form.is_admin || form.module_ids.includes(module.id)} onChange={e => setForm({...form, module_ids: e.target.checked ? [...form.module_ids, module.id] : form.module_ids.filter(id => id !== module.id)})} />{module.name}</label>)}</div><p className="font-semibold">Rol y puntos de venta</p>
           <label className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${form.is_admin ? "border-brand-500 bg-brand-50 dark:bg-brand-900/40" : "border-slate-200 dark:border-slate-700"}`}>
             <input className="h-5 w-5 accent-brand-500" type="checkbox" checked={form.is_admin} disabled={editing?.id === user?.id} onChange={e => setForm({...form, is_admin: e.target.checked, point_ids: e.target.checked ? [] : form.point_ids})} />
             <ShieldCheck size={22} className="text-brand-500 dark:text-brand-400" /><span><span className="block font-semibold">Administrador</span><span className="text-sm text-slate-500 dark:text-slate-400">Acceso a todos los puntos de venta y gestión de usuarios.</span></span>

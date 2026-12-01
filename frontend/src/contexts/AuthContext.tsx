@@ -1,3 +1,4 @@
+import { clearDateRanges } from '../services/dateRange';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AuthUser, LoginCredentials } from "../types/auth";
 import { loginRequest } from "../services/auth.service";
@@ -19,7 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUser = useCallback(async () => { setUser((await api.get<AuthUser>("/user")).data); }, []);
   useEffect(() => {
     try { localStorage.removeItem("speedsong_token"); localStorage.removeItem("speedsong_user"); } catch { /* Cookies handle authentication when storage is blocked. */ }
-    const expired = () => setUser(null);
+    const expired = () => { clearDateRanges(); setUser(null); };
     window.addEventListener("auth:expired", expired);
     const controller = new AbortController();
     api.get<AuthUser>("/user", { signal: controller.signal, feedback: { ignoreUnauthorized: true, history: false, pending: "Validando sesión...", success: "Sesión verificada." } })
@@ -37,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (logoutPending.current) return;
     logoutPending.current = true;
     setIsLoggingOut(true);
-    try { await api.post("/logout"); setUser(null); setError(""); }
+    try { await api.post("/logout"); clearDateRanges(); setUser(null); setError(""); }
     catch (e) { setError(apiError(e)); }
     finally { logoutPending.current = false; setIsLoggingOut(false); }
   }, []);

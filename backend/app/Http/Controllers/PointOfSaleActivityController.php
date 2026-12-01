@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\PointOfSaleActivity;
+use App\Support\DateRange;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\Client\ConnectionException;
+use RuntimeException;
+
+class PointOfSaleActivityController extends Controller
+{
+    public function expenses(Request $request, string $point, PointOfSaleActivity $loader)
+    {
+        return $this->report($request, $point, $loader, 'expenses');
+    }
+
+    public function returns(Request $request, string $point, PointOfSaleActivity $loader)
+    {
+        return $this->report($request, $point, $loader, 'returns');
+    }
+
+    private function report(Request $request, string $point, PointOfSaleActivity $loader, string $kind)
+    {
+        $points = config('points_of_sale');
+        abort_unless(isset($points[$point]), 404);
+        abort_unless($request->user()->canAccessPoint($point), 403);
+        $data = $request->validate(['page' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:150', 'refresh' => 'nullable|boolean']);
+        $range = DateRange::read($request);
+        if (empty($range['start_date'])) $range = $kind === 'expenses' ? [] : ['start_date' => now('America/Bogota')->startOfMonth()->toDateString(), 'end_date' => now('America/Bogota')->toDateString()];
+        $configuration = $points[$point];
+        if (empty($configuration['api_key']) || !filter_var($configuration['url'], FILTER_VALIDATE_URL) || parse_url($configuration['url'], PHP_URL_SCHEME) !== 'https') {
+            return response()->json(['message' => 'La configuración de esta sede está incompleta.'], 503);
+        }
+        $key = 'pos-activity-v1:'.$kind.':'.$point.':'.hash('sha256', $configuration['url'].$configuration['api_key'].json_encode($range));
+        try {
+            if ($request->boolean('refresh')) Cache::forget($key);
+            $result = Cache::remember($key, 120, fn () => $loader->load($configuration, $kind, $range));
+            $search = mb_strtolower(trim($data['search'] ?? ''));
+            $rows = array_values(array_filter($result['rows'], fn ($row) => $search === '' || str_contains(mb_strtolower(implode(' ', [
+                $row['id'], $row['description'], $row['customer'] ?? '', $row['category'] ?? '', $row['payment'] ?? '',
+                $row['reason'] ?? '', $row['note'] ?? '', ...array_column($row['products'] ?? [], 'name'), ...array_column($row['products'] ?? [], 'sku'),
+            ])), $search)));
+            $total = count($rows); $page = (int) ($data['page'] ?? 1);
+            $sum = fn ($field) => array_sum(array_map(fn ($row) => (int) round(($row[$field] ?? 0) * 100), $rows)) / 100;
+            return response()->json(['data' => array_slice($rows, ($page - 1) * 20, 20), 'total' => $total,
+                'current_page' => $page, 'last_page' => max(1, (int) ceil($total / 20)), 'point' => $point,
+                'summary' => ['count' => $total, 'amount' => $sum('amount'), 'tax' => $sum('tax'), 'units' => array_sum(array_column($rows, 'units'))],
+                'start_date' => $range['start_date'] ?? null, 'end_date' => $range['end_date'] ?? null, 'updated_at' => $result['updated_at']]);
+        } catch (ConnectionException $e) {
+            return response()->json(['message' => 'No fue posible conectar con la sede. Intenta nuevamente.'], 502);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
+    }
+}

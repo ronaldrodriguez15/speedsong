@@ -1,3 +1,4 @@
+import type { DateRange } from './dateRange';
 import { api, apiError } from './api';
 import { consolidatePanel } from './panelSummary';
 
@@ -6,7 +7,7 @@ export type PanelState = { loading: boolean; data?: any; error?: string; note?: 
 type Source = { id: string; name: string };
 
 export async function loadPanelMetric(metric: PanelMetric, sources: readonly Source[], period: string,
-  consolidated: boolean, signal: AbortSignal, progress: (note: string) => void): Promise<PanelState> {
+  consolidated: boolean, signal: AbortSignal, progress: (note: string) => void, range: DateRange = {}): Promise<PanelState> {
   if (!sources.length) return { loading: false, error: 'No hay puntos de venta disponibles para esta consulta.' };
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -22,7 +23,7 @@ export async function loadPanelMetric(metric: PanelMetric, sources: readonly Sou
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             response = await api.get(`/points-of-sale/${source.id}/${metric}`, {
-              params: metric === 'receivables' ? undefined : { period },
+              params: { ...range, ...(metric === 'receivables' ? {} : { period }) },
               signal: controller.signal, feedback: false, timeout: 60000,
               // The panel handles its own bounded retries; do not wait minutes on 429.
               rateLimitRetries: 2,

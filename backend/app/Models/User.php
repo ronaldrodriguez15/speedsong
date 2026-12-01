@@ -42,12 +42,21 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'password' => 'hashed', 'is_admin' => 'boolean',
         'point_ids' => 'array',
+        'module_ids' => 'array',
     ];
 
     public function accessiblePoints(): array
     {
         $points = config('points_of_sale');
         return $this->is_admin ? $points : array_intersect_key($points, array_flip($this->point_ids ?? []));
+    }
+
+    public const MODULES = ['registro', 'gastos', 'garantias', 'panel', 'inventario', 'transferencias', 'cartera', 'cierre', 'mas-vendidos'];
+    public const DEFAULT_MODULES = ['panel', 'inventario', 'cartera', 'mas-vendidos'];
+
+    public function canAccessModule(string $module): bool
+    {
+        return $this->is_admin || in_array($module, $this->module_ids ?? self::DEFAULT_MODULES, true);
     }
 
     public function canAccessPoint(string $point): bool

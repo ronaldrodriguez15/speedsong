@@ -29,8 +29,9 @@ class PointOfSaleController extends Controller
             'last30' => $today->copy()->subDays(29),
             default => $end->copy(),
         };
-        $startDate = $data['date'] ?? $start->toDateString();
-        $endDate = $data['date'] ?? $end->toDateString();
+        $range = \App\Support\DateRange::read($request);
+        $startDate = $range['start_date'] ?? $data['date'] ?? $start->toDateString();
+        $endDate = $range['end_date'] ?? $data['date'] ?? $end->toDateString();
         $configuration = $points[$point];
         if (empty($configuration['api_key']) || !filter_var($configuration['url'], FILTER_VALIDATE_URL)
             || parse_url($configuration['url'], PHP_URL_SCHEME) !== 'https') {
@@ -38,7 +39,7 @@ class PointOfSaleController extends Controller
         }
         try {
             $fingerprint = hash('sha256', $configuration['url'].$configuration['api_key']);
-            $summary = Cache::remember("pos-sales-v3:$point:$startDate:$endDate:$fingerprint", 60, function () use ($sales, $configuration, $startDate, $endDate, $point) {
+            $summary = Cache::remember("pos-sales-v4:$point:$startDate:$endDate:$fingerprint", 60, function () use ($sales, $configuration, $startDate, $endDate, $point) {
                 $summary = $sales->daily($configuration, $startDate, $endDate);
                 $snapshot = (string) Str::uuid();
                 Cache::put("pos-records:$point:$snapshot", $summary, 900);
@@ -59,7 +60,7 @@ class PointOfSaleController extends Controller
         abort_unless(array_key_exists($point, config('points_of_sale')), 404);
         $data = $request->validate([
             'snapshot' => ['required', 'uuid'],
-            'method' => ['required', 'in:all,cash,transfer,nequi,credit,other'],
+            'method' => ['required', 'in:all,cash,contado,transfer,nequi,credit,other'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $snapshot = Cache::get("pos-records:$point:{$data['snapshot']}");

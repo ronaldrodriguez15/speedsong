@@ -5,12 +5,13 @@ import { api } from "./api";
 export interface ReceivablesReport {
   point: { id: string; name: string };
   customer: { id: string; name: string };
+  charges: number; adjustment: number; payments: { id: string; reference: string; sale_date: string; amount: number; comment: string }[];
   credits: { id: string; reference: string; sale_date: string; age_days: number; amount: number; comment: string }[];
-  over_60: number; over_90: number; over_120: number; paid: number | null;
+  over_60: number | null; over_90: number | null; over_120: number | null; paid: number | null;
   amount: number; total: number; as_of: string; updated_at: string; generated_at: string;
 }
 type LogoImage = { data: string; width: number; height: number };
-const money = (value: number) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: 2 }).format(value).replace(/\u00a0/g, " ");
+const money = (value: number | null) => value === null ? 'No disponible' : new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: 2 }).format(value).replace(/\u00a0/g, " ");
 const date = (value: string) => value.split("-").reverse().join("/");
 const dateTime = (value: string) => new Date(value).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -46,14 +47,14 @@ export function buildReceivablesPdf(report: ReceivablesReport, logo?: LogoImage)
   });
   autoTable(doc, {
     startY: finalY() + 7, margin: { left: 16, right: 16, top: 43, bottom: 25 }, theme: "plain",
-    body: [["Incluye todos los créditos pendientes, sin límite de antigüedad. Los importes reflejan el saldo por cobrar, con los abonos aplicados por el punto de venta."]],
+    body: [["Cargos originales a crédito y movimientos de abono del período consultado. El saldo general descuenta los abonos y muestra la diferencia con el saldo informado por la sede cuando corresponde."]],
     styles: { font: "helvetica", fontSize: 9, textColor: [100, 116, 139], cellPadding: 0, overflow: "linebreak" }, willDrawPage: header,
   });
   autoTable(doc, {
     startY: finalY() + 7, margin: { left: 16, right: 16, top: 43, bottom: 25 }, theme: "striped", showHead: "everyPage", showFoot: "lastPage", rowPageBreak: "avoid",
-    head: [["Venta / Observaciones", "Fecha de venta", "Antigüedad", "Saldo pendiente"]],
+    head: [["Venta / Observaciones", "Fecha de venta", "Antigüedad", "Cargo original"]],
     body: report.credits.map(credit => [credit.reference + (credit.comment ? `\n${credit.comment}` : ""), date(credit.sale_date), `${credit.age_days} días`, money(credit.amount)]),
-    foot: [[{ content: `TOTAL · ${report.total} CRÉDITOS`, colSpan: 3 }, money(report.amount)]],
+    foot: [[{ content: `TOTAL · ${report.total} CRÉDITOS`, colSpan: 3 }, money(report.charges)]],
     styles: { font: "helvetica", fontSize: 9, cellPadding: 4, overflow: "linebreak", textColor: [51, 65, 85], lineColor: [226, 232, 240], lineWidth: 0.1 },
     headStyles: { fillColor: [24, 63, 109], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 8 },
     footStyles: { fillColor: [239, 248, 255], textColor: [18, 86, 162], fontStyle: "bold" },
@@ -63,7 +64,13 @@ export function buildReceivablesPdf(report: ReceivablesReport, logo?: LogoImage)
   });
   autoTable(doc, {
     startY: finalY() + 7, margin: { left: 16, right: 16, top: 43, bottom: 25 }, theme: "striped",
-    body: [['Saldo mayor a 60 días', money(report.over_60)], ['Saldo mayor a 90 días', money(report.over_90)], ['Saldo mayor a 120 días', money(report.over_120)], ['Pagado en las ventas con crédito pendiente', report.paid === null ? 'No disponible' : money(report.paid)], ['Antigüedad', 'Saldos acumulativos desde la fecha de venta.']],
+    body: [['Saldo mayor a 60 días', money(report.over_60)], ['Saldo mayor a 90 días', money(report.over_90)], ['Saldo mayor a 120 días', money(report.over_120)], ['Abonado por el cliente', report.paid === null ? 'No disponible' : money(report.paid)], ['Antigüedad', 'Saldos acumulativos desde la fecha de venta.']],
+    styles: { font: 'helvetica', fontSize: 9, cellPadding: 4 }, willDrawPage: header,
+  });
+  autoTable(doc, {
+    startY: finalY() + 7, margin: { left: 16, right: 16, top: 43, bottom: 25 }, theme: 'striped',
+    head: [['Abono', 'Fecha', 'Medio / Observaciones', 'Importe']],
+    body: report.payments.map(payment => [payment.reference, date(payment.sale_date), payment.comment, money(payment.amount)]),
     styles: { font: 'helvetica', fontSize: 9, cellPadding: 4 }, willDrawPage: header,
   });
   const pages = doc.getNumberOfPages();

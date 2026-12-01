@@ -7,16 +7,18 @@ use Illuminate\Validation\ValidationException;
 class CashClosingController extends Controller {
     public function __construct() {
         $this->middleware(function ($request, $next) {
-            abort_unless($request->user()?->is_admin, 403, 'Solo los administradores pueden consultar y registrar cierres.');
+            abort_unless($request->user()?->canAccessModule('cierre'), 403, 'Solo los administradores pueden consultar y registrar cierres.');
             return $next($request);
         });
     }
     public function index(Request $request) {
         $data = $request->validate(['date' => 'nullable|date_format:Y-m-d', 'page' => 'nullable|integer|min:1']);
-        return CashClosing::query()->when($data['date'] ?? null, fn ($query, $date) => $query->where('date', $date))
+        $range = \App\Support\DateRange::read($request);
+        return CashClosing::query()->when($range['start_date'] ?? null, fn ($q) => $q->whereBetween('date', [$range['start_date'], $range['end_date']]))->when($data['date'] ?? null, fn ($query, $date) => $query->where('date', $date))
             ->orderByDesc('date')->paginate(10);
     }
     public function store(Request $request) {
+        abort_unless($request->user()->is_admin, 403);
         $money = ['required', 'numeric', 'min:0', 'max:9999999999.99', 'regex:/^\\d+(\\.\\d{1,2})?$/'];
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.now('America/Bogota')->toDateString(), 'unique:cash_closings,date'],

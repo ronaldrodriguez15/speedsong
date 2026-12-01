@@ -12,7 +12,7 @@ class PointOfSaleSales
     {
         $ranking = $includeProducts ? new ProductRanking() : null;
         $endDate ??= $date;
-        $totals = ['cash' => 0, 'transfer' => 0, 'nequi' => 0, 'credit' => 0, 'other' => 0];
+        $totals = ['cash' => 0, 'contado' => 0, 'transfer' => 0, 'nequi' => 0, 'credit' => 0, 'other' => 0];
         $other = [];
         $records = [];
         $total = 0;
@@ -61,6 +61,7 @@ class PointOfSaleSales
                     $name = trim($payment['payment_type']);
                     $type = match (Str::lower(Str::ascii($name))) {
                         'efectivo', 'cash' => 'cash',
+                        'contado' => 'contado',
                         'transferencia', 'transfer', 'bank transfer', 'consignacion' => 'transfer',
                         'nequi' => 'nequi',
                         'linea de credito', 'store account', 'credito' => 'credit',

@@ -1,4 +1,5 @@
-import { useAllowedPoints } from "../components/PointOfSaleSelector";
+import { getDateRange } from '../services/dateRange';
+import { PointOfSaleSelector, useAllowedPoints } from "../components/PointOfSaleSelector";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -50,8 +51,9 @@ const today = () =>
 
 export function MasVendidos() {
   const allowed = useAllowedPoints();
-  const groups = [{ id: 'bodega', label: 'Bodega' }, { id: 'stores', label: 'Otros puntos de venta' }].filter(group => group.id === 'bodega' ? allowed.some(p => p.id === 'bodega') : allowed.some(p => p.id !== 'bodega'));
-  const [point, setPoint] = useState(groups[0]?.id ?? 'stores');
+  const [point, setPoint] = useState<string>(allowed[0]?.id ?? 'bodega');
+  const [limit, setLimit] = useState(10);
+  const [limitDraft, setLimitDraft] = useState('10');
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState<Period>("last30");
   const [day, setDay] = useState(today);
@@ -63,9 +65,9 @@ export function MasVendidos() {
   const [error, setError] = useState("");
   const cache = useRef(new Map<string, Ranking>());
   const force = useRef(false);
-  const key = `${point}:${period}:${day}:${search}`;
+  const key = `${point}:${period}:${day}:${search}:${limit}`;
   const [requestKey, setRequestKey] = useState(key);
-  const name = point === "bodega" ? "Bodega" : allowed.filter(p => p.id !== "bodega").map(p => p.name).join(", ");
+  const name = allowed.find(p => p.id === point)?.name ?? point;
   useEffect(() => {
     const timer = window.setInterval(() => setDay(today()), 30000);
     return () => clearInterval(timer);
@@ -89,7 +91,7 @@ export function MasVendidos() {
     setLoading(true);
     api
       .get<{ data: Ranking }>(`/points-of-sale/${point}/top-products`, {
-        params: { period, search: search || undefined, refresh: refresh ? 1 : undefined },
+        params: { ...getDateRange('/mas-vendidos'), period, limit, search: search || undefined, refresh: refresh ? 1 : undefined },
         signal: controller.signal,
         feedback: false,
         timeout: 90000,
@@ -109,7 +111,7 @@ export function MasVendidos() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [point, period, search, key, attempt]);
+  }, [point, period, search, limit, key, attempt]);
   const visible = result?.key === key ? result.data : cache.current.get(key);
   const busy = requestKey === key ? loading : !visible;
   const visibleError = requestKey === key ? error : "";
@@ -121,12 +123,7 @@ export function MasVendidos() {
 
   return (
     <section className="card overflow-hidden">
-      <div role="tablist" aria-label="Grupo de puntos de venta" className="flex gap-2 border-b border-slate-100 p-3 dark:border-slate-800">
-        {groups.map((tab, index) => <button type="button" role="tab" id={`top-products-tab-${tab.id}`} aria-controls="top-products-panel" aria-selected={point === tab.id} tabIndex={point === tab.id ? 0 : -1} key={tab.id} onClick={() => setPoint(tab.id)} onKeyDown={event => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault(); const next = groups[event.key === 'Home' ? 0 : event.key === 'End' ? groups.length - 1 : (index + 1) % groups.length].id; setPoint(next); document.getElementById('top-products-tab-' + next)?.focus();
-        }} className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition focus-visible:ring-2 focus-visible:ring-brand-400 ${point === tab.id ? 'bg-brand-500 text-white shadow-sm' : 'text-slate-500 hover:bg-brand-50 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{tab.label}</button>)}
-      </div>
+      <PointOfSaleSelector selected={point} onChange={setPoint} idPrefix="top-products" />
       <div
         role="tabpanel"
         id="top-products-panel"
@@ -168,8 +165,15 @@ export function MasVendidos() {
             </button>
           ))}
         </div>
+        <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); const value = Number(limitDraft); if (Number.isSafeInteger(value) && value > 0) setLimit(value); }}>
+          <label className="text-sm font-medium" htmlFor="top-limit">Cantidad de productos
+            <input id="top-limit" type="number" min="1" step="1" required value={limitDraft} onChange={event => setLimitDraft(event.target.value)} className="field mt-2 w-40" />
+          </label>
+          <button type="submit" className="btn-primary">Aplicar</button>
+          {[3, 5, 10, 15].map(value => <button key={value} type="button" aria-pressed={limit === value} className={limit === value ? 'btn-primary' : 'btn-quiet'} onClick={() => { setLimit(value); setLimitDraft(String(value)); }}>Top {value}</button>)}
+        </form>
         <div className="rounded-2xl border border-slate-100 p-4 dark:border-slate-700">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">Consultar ventas por referencia</h4>{search && <button type="button" className="btn-quiet" onClick={() => setSearch('')}>Volver al Top 10</button>}</div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">Consultar ventas por referencia</h4>{search && <button type="button" className="btn-quiet" onClick={() => setSearch('')}>Volver al Top {limit}</button>}</div>
           <ReferenceSearch loading={busy} onSearch={setSearch} />
           {search && <p className="mt-3 break-words text-xs text-slate-500 dark:text-slate-400">Filtro aplicado: {search}</p>}
         </div>
@@ -280,7 +284,7 @@ export function MasVendidos() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-5 dark:border-slate-800">
                       <h4 className="flex items-center gap-2 font-semibold">
                         <Package size={19} className="text-brand-500" />
-                        {search ? 'Unidades vendidas por referencia' : 'Top 10 de productos'}
+                        {search ? 'Unidades vendidas por referencia' : `Top ${limit} de productos`}
                       </h4>
                       <span className="text-xs text-slate-500 dark:text-slate-400">
                         {visible.products.length} de {visible.product_count}{" "}

@@ -1,41 +1,27 @@
-import { Boxes, ArrowRightLeft } from "lucide-react";
 import { ChristmasLights } from '../ui/ChristmasDecor';
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellOff, CheckCheck, ChevronDown, Menu, Search, LogOut, ShieldCheck, UserRound, Users, LayoutDashboard, Wallet, TrendingUp, CheckCircle2, CircleAlert, Trash2, X } from "lucide-react";
+import { Bell, BellOff, CheckCheck, ChevronDown, Menu, CalendarDays, Wifi, WifiOff, LogOut, ShieldCheck, UserRound, Users, LayoutDashboard, CheckCircle2, CircleAlert, Trash2, X } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useNotifications } from "../../contexts/NotificationContext";
 import { ThemeToggle } from "../ui/ThemeToggle";
-import { ClipboardCheck } from "lucide-react";
-const links = [
-  { name: "Panel principal", path: "/", icon: LayoutDashboard },
-  { name: "Inventario", path: "/inventario", icon: Boxes },
-  { name: "Transferencias", path: "/transferencias", icon: ArrowRightLeft },
-  { name: "Cierre", path: "/cierre", icon: ClipboardCheck },
-  { name: "Cartera", path: "/cartera", icon: Wallet },
-  { name: "Más vendidos", path: "/mas-vendidos", icon: TrendingUp },
-  { name: "Usuarios", path: "/usuarios", icon: Users },
-];
 const reveal = { initial: { opacity: 0, y: -8, scale: .98 }, animate: { opacity: 1, y: 0, scale: 1 }, exit: { opacity: 0, y: -5, scale: .98 }, transition: { duration: .18 } };
 export function Navbar({ onMenuClick }: { onMenuClick: () => void }) {
   const { user, logout, isLoggingOut } = useAuth();
   const { items, unread, markAll, clear, markRead } = useNotifications();
-  const [panel, setPanel] = useState<"notifications" | "profile" | "search" | null>(null);
-  const [query, setQuery] = useState("");
+  const [panel, setPanel] = useState<"notifications" | "profile" | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [online, setOnline] = useState(navigator.onLine);
   const root = useRef<HTMLElement>(null);
-  const search = useRef<HTMLInputElement>(null);
   const bell = useRef<HTMLButtonElement>(null);
   const profile = useRef<HTMLButtonElement>(null);
   const location = useLocation();
   const initials = user?.name.split(" ").filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
-  useEffect(() => { setPanel(null); setQuery(""); }, [location.pathname]);
+  useEffect(() => { setPanel(null); }, [location.pathname]);
   useEffect(() => {
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setPanel(null); };
     const keys = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && window.matchMedia("(min-width: 768px)").matches) {
-        event.preventDefault(); setPanel("search"); search.current?.focus();
-      }
       if (event.key === "Escape") {
         if (panel === "notifications") bell.current?.focus();
         if (panel === "profile") profile.current?.focus();
@@ -45,23 +31,25 @@ export function Navbar({ onMenuClick }: { onMenuClick: () => void }) {
     document.addEventListener("pointerdown", outside); document.addEventListener("keydown", keys);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", keys); };
   }, [panel]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30000);
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update); window.addEventListener("offline", update);
+    return () => { window.clearInterval(timer); window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
   return <header ref={root} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setPanel(null); }} className="sticky top-0 z-30 grid min-h-16 md:min-h-[82px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 md:py-3 md:grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto] border-b border-white/15 bg-brand-500 text-white px-4 shadow-[0_4px_30px_-20px_#64748b] backdrop-blur-xl sm:px-7 lg:px-9">
     <ChristmasLights />
     <div className="contents">
       <div className="flex items-center gap-2 lg:hidden">
       <button onClick={onMenuClick} aria-label="Abrir menú" className="navbar-icon lg:hidden"><Menu size={21}/></button>
       </div>
-      <div className="relative hidden w-full md:block md:max-w-sm">
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-200/70 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-800/80 px-3 py-2.5 focus-within:border-brand-300 dark:focus-within:border-brand-600 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-4 focus-within:ring-brand-50 dark:focus-within:ring-brand-900">
-          <Search size={18} className="shrink-0 text-brand-500 dark:text-brand-400"/>
-          <input ref={search} aria-label="Buscar módulo" aria-expanded={panel === "search"} aria-controls="module-search" value={query} onFocus={() => setPanel("search")} onChange={e => { setQuery(e.target.value); setPanel("search"); }} placeholder="Buscar módulo..." className="min-w-0 w-full bg-transparent text-sm text-slate-800 outline-none dark:text-slate-100"/>
-          <kbd className="hidden shrink-0 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 text-xs text-slate-400 dark:text-slate-400 md:block">Ctrl K</kbd>
+      <div className="hidden items-center gap-3 md:flex">
+        <span className="rounded-xl bg-white/15 p-2.5"><CalendarDays size={21} /></span>
+        <div><p className="text-sm font-semibold capitalize">{now.toLocaleDateString('es-CO', { timeZone: 'America/Bogota', weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <p className="mt-0.5 flex items-center gap-2 text-xs text-white/85">{now.toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' })} · Colombia
+            {online ? <Wifi size={13} /> : <WifiOff size={13} />}<span role="status">{online ? 'Red disponible' : 'Sin conexión'}</span>
+          </p>
         </div>
-        <AnimatePresence>{panel === "search" && <motion.div {...reveal} id="module-search" className="dropdown-panel text-slate-800 dark:text-slate-100 left-0 right-0 mt-2 p-2">
-          <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">Ir a un módulo</p>
-          {links.filter(link => (!["/usuarios", "/cierre", "/transferencias"].includes(link.path) || user?.is_admin) && link.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(({name, path, icon: Icon}) => <Link key={path} to={path} onClick={() => setPanel(null)} className="menu-item"><Icon size={18}/>{name}</Link>)}
-          {!links.some(link => (!["/usuarios", "/cierre", "/transferencias"].includes(link.path) || user?.is_admin) && link.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <p className="p-3 text-sm text-slate-500 dark:text-slate-400">No hay módulos que coincidan.</p>}
-        </motion.div>}</AnimatePresence>
       </div>
     </div>
     <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-4">

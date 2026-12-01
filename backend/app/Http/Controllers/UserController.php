@@ -17,7 +17,8 @@ class UserController extends Controller
     public function index(Request $request)
     {
         $request->validate(['search' => 'nullable|string|max:255', 'page' => 'nullable|integer|min:1']);
-        return User::query()->when($request->filled('search'), function ($query) use ($request) {
+        $range = \App\Support\DateRange::read($request);
+        return User::query()->when($range['start_date'] ?? null, fn ($q) => $q->whereDate('created_at', '>=', $range['start_date'])->whereDate('created_at', '<=', $range['end_date']))->when($request->filled('search'), function ($query) use ($request) {
             $query->where(function ($query) use ($request) {
                 $query->where('name', 'like', '%'.$request->search.'%')->orWhere('email', 'like', '%'.$request->search.'%');
             });
@@ -30,6 +31,7 @@ class UserController extends Controller
         $user = new User($data);
         $user->is_admin = $data['is_admin'];
         $user->point_ids = $data['is_admin'] ? [] : $data['point_ids'];
+        $user->module_ids = $data['is_admin'] ? [] : ($data['module_ids'] ?? $user->module_ids ?? User::DEFAULT_MODULES);
         $user->save();
         return response()->json($user, 201);
     }
@@ -41,6 +43,7 @@ class UserController extends Controller
         $user->fill($data);
         $user->is_admin = $data['is_admin'];
         $user->point_ids = $data['is_admin'] ? [] : $data['point_ids'];
+        $user->module_ids = $data['is_admin'] ? [] : ($data['module_ids'] ?? $user->module_ids ?? User::DEFAULT_MODULES);
         $user->save();
         return $user;
     }
@@ -58,6 +61,8 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user?->id)],
             'password' => [$user ? 'nullable' : 'required', 'string', 'max:255', Password::min(8), 'confirmed'],
             'is_admin' => ['required', 'boolean'],
+            'module_ids' => ['sometimes', 'array'],
+            'module_ids.*' => ['string', 'distinct', Rule::in(User::MODULES)],
             'point_ids' => [Rule::requiredIf(!$request->boolean('is_admin')), 'array', 'max:5'],
             'point_ids.*' => ['required', 'string', 'distinct', Rule::in(array_keys(config('points_of_sale')))],
         ]);

@@ -1,4 +1,5 @@
-import { Boxes, ArrowRightLeft } from "lucide-react";
+import { canView } from "../../lib/modules";
+import { Boxes, ArrowRightLeft, ReceiptText, ShieldCheck, ClipboardList } from "lucide-react";
 import { ChristmasGreeting } from '../ui/ChristmasDecor';
 import { NavLink } from "react-router-dom";
 import { LayoutDashboard, Users, Wallet, TrendingUp, X, LogOut, PanelLeftClose } from "lucide-react";
@@ -21,7 +22,10 @@ const navigation = [
   { label: "Transferencias", path: "/transferencias", icon: ArrowRightLeft },
   { label: "Cartera", path: "/cartera", icon: Wallet },
   { label: "Cierre", path: "/cierre", icon: ClipboardCheck },
+  { label: "Gastos", path: "/gastos", icon: ReceiptText },
+  { label: "Garantías", path: "/garantias", icon: ShieldCheck },
   { label: "Más vendidos", path: "/mas-vendidos", icon: TrendingUp },
+  { label: "Registro", path: "/registro", icon: ClipboardList },
   { label: "Usuarios", path: "/usuarios", icon: Users },
 ];
 
@@ -44,7 +48,7 @@ export function Sidebar({ open, onClose, onLogout, userName }: SidebarProps) {
         <div className="px-4 pt-8">
           <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-400">Menú principal</p>
           <nav className="space-y-1">
-            {navigation.filter(item => !["/usuarios", "/cierre", "/transferencias"].includes(item.path) || user?.is_admin).map(({ label, path, icon: Icon }) => (
+            {navigation.filter(item => canView(user, item.path)).map(({ label, path, icon: Icon }) => (
               <NavLink
                 key={path}
                 to={path}

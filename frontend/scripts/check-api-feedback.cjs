@@ -19,10 +19,11 @@ const source = fs.readFileSync('src/services/api.ts', 'utf8')
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText;
+let range = {};
 const exportsObject = {};
 vm.runInNewContext(compiled, {
   exports: exportsObject,
-  require: name => name === 'axios' ? axios : { toast },
+  require: name => name === 'axios' ? axios : name === './dateRange' ? { getDateRange: () => range } : { toast },
   window: { dispatchEvent: event => events.push(event) },
   crypto: webcrypto, Event,
   setTimeout: callback => setTimeout(callback, 5), clearTimeout,
@@ -67,6 +68,14 @@ const respond = (status, data) => {
   assert.equal(events.length, 0);
 
   reset(); respond(200, {});
+  range = { start_date: '2026-11-01', end_date: '2026-11-03' };
+  const filtered = await api.get('/users', { params: { search: 'Ana', ...range }, feedback: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(filtered.config.params)), { search: 'Ana', ...range });
+  const profile = await api.get('/user', { feedback: false });
+  assert.equal(profile.config.params, undefined);
+  const unfiltered = await api.get('/users', { feedback: false });
+  assert.equal(unfiltered.config.params, undefined, 'Do not inject global dates');
+  range = {};
   await api.get('/users', { feedback: false });
   assert.equal(calls.length, 0);
   assert.equal(events.length, 0);

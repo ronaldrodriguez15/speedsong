@@ -16,7 +16,7 @@ class TopProductsController extends Controller
         abort_unless($point === 'stores' || array_key_exists($point, $points), 404);
         $points = $request->user()->accessiblePoints();
         abort_unless($point === 'stores' || isset($points[$point]), 403);
-        $data = $request->validate(['refresh' => ['nullable', 'boolean'], 'period' => ['nullable', 'in:today,yesterday,last7,last30'], 'search' => ['nullable', 'string', 'max:2200']]);
+        $data = $request->validate(['limit' => ['nullable', 'integer', 'min:1'], 'refresh' => ['nullable', 'boolean'], 'period' => ['nullable', 'in:today,yesterday,last7,last30'], 'search' => ['nullable', 'string', 'max:2200']]);
         $terms = collect(preg_split('/[,;\r\n]+/', $data['search'] ?? ''))->map(fn ($term) => mb_strtoupper(trim($term)))->filter(fn ($term) => $term !== '')->unique()->values()->all();
         if (count($terms) > 20 || array_filter($terms, fn ($term) => mb_strlen($term) > 100)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['search' => 'Ingresa hasta 20 referencias, de máximo 100 caracteres cada una.']);
@@ -25,8 +25,9 @@ class TopProductsController extends Controller
         $today = now('America/Bogota')->startOfDay();
         $end = $period === 'yesterday' ? $today->copy()->subDay() : $today->copy();
         $start = match ($period) { 'last7' => $today->copy()->subDays(6), 'last30' => $today->copy()->subDays(29), default => $end->copy() };
-        $startDate = $start->toDateString();
-        $endDate = $end->toDateString();
+        $range = \App\Support\DateRange::read($request);
+        $startDate = $range['start_date'] ?? $start->toDateString();
+        $endDate = $range['end_date'] ?? $end->toDateString();
         $selected = $point === 'stores' ? array_diff_key($points, ['bodega' => true]) : [$point => $points[$point]];
         abort_unless($selected, 403, 'No tienes puntos de venta asignados.');
         foreach ($selected as $configuration) {
@@ -55,7 +56,7 @@ class TopProductsController extends Controller
             }));
             usort($items, fn ($a, $b) => $b['quantity_micros'] <=> $a['quantity_micros'] ?: strcmp($a['name'], $b['name']) ?: strcmp($a['id'], $b['id']));
             $count = count($items);
-            $products = $terms ? $items : array_slice($items, 0, 10);
+            $products = $terms ? $items : array_slice($items, 0, (int) ($data['limit'] ?? 10));
             $quantity = array_sum(array_column($products, 'quantity_micros'));
             $positive = array_sum(array_map(fn ($item) => max(0, $item['quantity_micros']), $products));
             foreach ($products as $index => &$item) {

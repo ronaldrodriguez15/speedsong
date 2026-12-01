@@ -31,14 +31,14 @@ class InventoryPage
         return Str::lower(Str::ascii(self::text($item[$field] ?? '')));
     }
 
-    public function get(array $points, array $terms, string $field, int $page): array
+    public function get(array $points, array $terms, string $field, int $page, array $range = []): array
     {
-        $key = 'inventory-pages-v1:'.hash('sha256', json_encode([$points, $terms, $field]));
+        $key = 'inventory-pages-v2:'.hash('sha256', json_encode([$points, $terms, $field, $range]));
         $state = Cache::get($key);
         if (!$state) {
             $streams = [];
             foreach ($points as $id => $point) foreach ($terms ?: [''] as $term) {
-                $streams[] = ['point' => $id, 'term' => $term, 'offset' => 0, 'done' => false, 'buffer' => [], 'seen' => [], 'last_order' => null];
+                $streams[] = ['range' => $range, 'point' => $id, 'term' => $term, 'offset' => 0, 'done' => false, 'buffer' => [], 'seen' => [], 'last_order' => null];
             }
             $state = ['streams' => $streams, 'seen' => [], 'pages' => [], 'count' => 0,
                 'updated_at' => now('America/Bogota')->toIso8601String(), 'expires_at' => time() + 300];
@@ -69,7 +69,8 @@ class InventoryPage
                         $state['seen'][$identity] = true;
                         $quantity = $this->quantity($item);
                         $row ??= ['id' => count($points) === 1 || $reference === '' ? $identity : 'ref:'.mb_strtoupper($reference),
-                            'reference' => $reference, 'name' => self::text($item['name'] ?? ''),
+                            'reference' => $field === 'name' ? self::text($item['product_id'] ?? '') : $reference, 'name' => self::text($item['name'] ?? ''),
+                            'price' => count($points) === 1 ? $this->price($item) : null,
                             'category' => self::text($item['category'] ?? $item['category_name'] ?? ''),
                             'quantities' => array_fill_keys(array_keys($points), 0), 'total' => 0];
                         $row['quantities'][$pointId] = $quantity === null || $row['quantities'][$pointId] === null ? null : round($row['quantities'][$pointId] + $quantity, 6);
@@ -140,6 +141,7 @@ class InventoryPage
                     if (!is_array($item) || !isset($item['item_id']) || isset($stream['seen'][$item['item_id']])) throw new RuntimeException('El inventario cambió durante la consulta. Intenta nuevamente.');
                     $stream['seen'][$item['item_id']] = true;
                     if (self::hidden($item)) continue;
+                    if (!\App\Support\DateRange::includes($item['last_modified'] ?? null, $stream['range'] ?? [])) continue;
                     $order = $this->order($item, $field);
                     if ($stream['last_order'] !== null && strcmp($order, $stream['last_order']) < 0) throw new RuntimeException('La sede no entregó el inventario ordenado. Intenta nuevamente.');
                     $stream['last_order'] = $order;
@@ -152,6 +154,20 @@ class InventoryPage
                 unset($stream);
             }
         }
+    }
+
+    private function price(array $item): ?float
+    {
+        $base = $item['unit_price'] ?? null;
+        $prices = [];
+        foreach ($item['locations'] ?? [] as $location) {
+            $value = $location['unit_price'] ?? $base;
+            if ($value === '') $value = $base;
+            if ($value === null || $value === '' || !is_numeric($value) || !is_finite((float) $value)) return null;
+            $prices[] = round((float) $value, 2);
+        }
+        $prices = array_values(array_unique($prices));
+        return count($prices) === 1 ? $prices[0] : null;
     }
 
     private function quantity(array $item): ?float
