@@ -43,7 +43,7 @@ export function AllPointsSummary({ metric, onSelect, period = 'today', onPeriodC
           try {
             response = await api.get('/points-of-sale/' + point.id + '/' + metric, {
               params: { ...getDateRange(metric === 'sales' ? '/cierre' : '/cartera'), ...(metric === 'sales' ? { period } : {}) },
-              signal: controller.signal, feedback: false, timeout: 60000, rateLimitRetries: 2, transientRetries: 1,
+              signal: controller.signal, feedback: false, timeout: 90000, rateLimitRetries: 2, transientRetries: 1,
             });
             break;
           } catch (error: any) {

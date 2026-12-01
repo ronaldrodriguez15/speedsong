@@ -14,7 +14,7 @@ let request;
 const dependencies = { './posQueue': compile('src/services/posQueue.ts', {}), './api': { api: { get: (...args) => request(...args) }, apiError: error => error.message }, './panelSummary': summary };
 const { loadPanelMetric } = compile('src/services/panelLoader.ts', dependencies);
 const sources = [{ id: 'bodega', name: 'Bodega' }, { id: 'villa', name: 'Villa' }];
-const sales = { total: 10, sale_count: 1, payments: { cash: 10 } };
+const sales = { total: 10, sale_count: 1, payments: { cash: 7, contado: 3 } };
 const load = (metric = 'sales', points = sources, signal = new AbortController().signal, progress = () => {}) => loadPanelMetric(metric, points, 'today', true, signal, progress);
 (async () => {
   const { queuedPosQuery } = dependencies['./posQueue'];
@@ -49,6 +49,7 @@ const load = (metric = 'sales', points = sources, signal = new AbortController()
   request = async () => { calls++; return { data: { data: sales } }; };
   let result = await load();
   assert.equal(result.loading, false); assert.equal(result.data.total, 20); assert.equal(calls, 2);
+  assert.equal(result.data.payments.contado, 6);
 
   calls = 0;
   request = async () => { if (++calls === 1) throw Object.assign(new Error('Temporary'), { response: { status: 503 } }); return { data: { data: sales } }; };

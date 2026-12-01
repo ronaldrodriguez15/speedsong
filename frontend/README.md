@@ -35,6 +35,27 @@ Reinicia Vite al cambiarla; para producción vuelve a ejecutar `npm.cmd run buil
 
 ## Producción
 
+### Actualización del panel ligero
+
+El panel inicial consulta únicamente ventas (5 solicitudes para 5 sedes, máximo 2 simultáneas).
+Cartera y ranking se consultan desde sus módulos. Los resultados parciales indican su cobertura;
+un fallo de una sede no elimina las ventas recibidas de las demás.
+
+Para publicar esta versión, comprueba `URL_API_KEY` para el servidor de destino y ejecuta
+`npm run build` dentro de `frontend`. Sube **todo el contenido de `frontend/dist`**, incluido
+`index.html` y los nuevos archivos de `assets`, conservando los assets anteriores durante
+el cambio para las sesiones abiertas. Publica también los cambios del backend.
+
+Verifica `/build-info.json`: debe indicar `panel-sales-only-v1` y la fecha de compilación
+recién publicada. Si todavía aparecen tarjetas automáticas de cartera y ranking, se está
+sirviendo una versión anterior del frontend. Invalida la caché de `index.html` en el hosting/CDN;
+configura su revalidación y reserva la caché prolongada para los assets con hash.
+
+Un 401 de la sede se devuelve como fallo de consulta (502) y no debe cerrar la sesión del panel.
+No demuestra por sí solo que la clave haya cambiado. Revisa las entradas `POS upstream HTTP failure`
+en `backend/storage/logs/laravel.log` del servidor de producción y los registros de la API de origen.
+No cambies claves ni desactives la validación HTTPS basándote solamente en ese estado.
+
 Frontend y API deben compartir dominio principal para la sesión de Sanctum, por ejemplo
 https://app.ejemplo.com y https://api.ejemplo.com.
 

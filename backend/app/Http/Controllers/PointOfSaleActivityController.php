@@ -33,15 +33,38 @@ class PointOfSaleActivityController extends Controller
         if (empty($configuration['api_key']) || !filter_var($configuration['url'], FILTER_VALIDATE_URL) || parse_url($configuration['url'], PHP_URL_SCHEME) !== 'https') {
             return response()->json(['message' => 'La configuración de esta sede está incompleta.'], 503);
         }
-        $key = 'pos-activity-v1:'.$kind.':'.$point.':'.hash('sha256', $configuration['url'].$configuration['api_key'].json_encode($range));
+        // Expenses are fetched without upstream date filters. Cache the complete
+        // validated history once, then derive every requested range from it.
+        $sourceRange = $kind === 'expenses' ? [] : $range;
+        $key = 'pos-activity-v2:'.$kind.':'.$point.':'.hash('sha256', $configuration['url'].$configuration['api_key'].json_encode($sourceRange));
+        $coverageKey = 'pos-returns-coverage-v1:'.$point.':'.hash('sha256', $configuration['url'].$configuration['api_key']);
         try {
-            if ($request->boolean('refresh')) Cache::forget($key);
-            $result = Cache::remember($key, 120, fn () => $loader->load($configuration, $kind, $range));
+            $result = $request->boolean('refresh') ? null : Cache::get($key);
+            if ($result === null && $kind === 'returns' && !$request->boolean('refresh')) {
+                // A complete larger sales report also covers its individual days.
+                // Never use a narrower report to answer a wider range.
+                foreach (Cache::get($coverageKey, []) as $coverage) {
+                    if ($coverage['start_date'] <= $range['start_date'] && $coverage['end_date'] >= $range['end_date']) {
+                        $result = Cache::get($coverage['key']);
+                        if ($result !== null) break;
+                    }
+                }
+            }
+            if ($result === null) {
+                // Replace only after a complete successful refresh.
+                $result = $loader->load($configuration, $kind, $sourceRange);
+                Cache::put($key, $result, 120);
+                if ($kind === 'returns') {
+                    $coverages = array_values(array_filter(Cache::get($coverageKey, []), fn ($entry) => $entry['key'] !== $key));
+                    array_unshift($coverages, ['key' => $key, ...$sourceRange]);
+                    Cache::put($coverageKey, array_slice($coverages, 0, 8), 120);
+                }
+            }
             $search = mb_strtolower(trim($data['search'] ?? ''));
-            $rows = array_values(array_filter($result['rows'], fn ($row) => $search === '' || str_contains(mb_strtolower(implode(' ', [
+            $rows = array_values(array_filter($result['rows'], fn ($row) => DateRange::includes($row['date'], $range) && ($search === '' || str_contains(mb_strtolower(implode(' ', [
                 $row['id'], $row['description'], $row['customer'] ?? '', $row['category'] ?? '', $row['payment'] ?? '',
                 $row['reason'] ?? '', $row['note'] ?? '', ...array_column($row['products'] ?? [], 'name'), ...array_column($row['products'] ?? [], 'sku'),
-            ])), $search)));
+            ])), $search))));
             $total = count($rows); $page = (int) ($data['page'] ?? 1);
             $sum = fn ($field) => array_sum(array_map(fn ($row) => (int) round(($row[$field] ?? 0) * 100), $rows)) / 100;
             return response()->json(['data' => array_slice($rows, ($page - 1) * 20, 20), 'total' => $total,

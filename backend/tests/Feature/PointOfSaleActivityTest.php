@@ -75,7 +75,31 @@ class PointOfSaleActivityTest extends TestCase
         $this->getJson('/api/points-of-sale/villa/expenses?start_date=2026-11-01&end_date=2026-11-30')
             ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', '2');
         $this->getJson('/api/points-of-sale/villa/expenses')->assertOk()->assertJsonPath('total', 2);
-        Http::assertSentCount(3);
+        Http::assertSentCount(1);
+    }
+
+    public function test_villa_expenses_reuse_complete_history_for_month_today_and_yesterday(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        Http::fakeSequence()->push([
+            $this->expense(1),
+            $this->expense(2, ['expense_date' => '2026-11-30']),
+            $this->expense(3, ['expense_date' => '2026-11-15']),
+            $this->expense(4, ['expense_date' => '2025-01-01']),
+        ], 200)->push(['message' => 'private-key'], 401);
+        $base = '/api/points-of-sale/villa/expenses';
+        $this->getJson($base.'?start_date=2026-11-02&end_date=2026-12-01')
+            ->assertOk()->assertJsonPath('total', 3)->assertJsonPath('summary.amount', 300.75);
+        $this->getJson($base.'?start_date=2026-12-01&end_date=2026-12-01')
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', '1');
+        $this->getJson($base.'?start_date=2026-11-30&end_date=2026-11-30')
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', '2');
+        Http::assertSentCount(1);
+        $this->getJson($base.'?refresh=1')->assertStatus(502)->assertDontSee('private-key')->assertDontSee('permisos');
+        // An unsuccessful refresh must not erase a still-valid complete history.
+        $this->getJson($base.'?start_date=2026-12-01&end_date=2026-12-01')
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', '1');
+        Http::assertSentCount(2);
     }
 
     public function test_returns_include_mixed_exchanges_and_exclude_voids_suspended_and_payments(): void
@@ -93,6 +117,29 @@ class PointOfSaleActivityTest extends TestCase
         $this->getJson('/api/points-of-sale/villa/returns?search=G-1')->assertOk()->assertJsonPath('total', 3);
         Http::assertSent(fn ($r) => $r['verbosity'] === 'full' && $r['start_date'] === '2026-12-01 00:00:00' && $r['end_date'] === '2026-12-01 23:59:59');
         Http::assertSentCount(1);
+    }
+
+    public function test_villa_returns_reuse_only_complete_unexpired_covering_ranges(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        Http::fakeSequence()->push([
+            $this->sale(1), $this->sale(2, ['sale_time' => '2026-11-30 12:00:00']),
+            $this->sale(3, ['sale_time' => '2026-11-15 12:00:00']),
+        ], 200)->push([], 200)->push([], 200)->push([], 200);
+        $base = '/api/points-of-sale/villa/returns';
+        $this->getJson($base.'?start_date=2026-11-02&end_date=2026-12-01')->assertOk()->assertJsonPath('total', 3);
+        $this->getJson($base.'?start_date=2026-12-01&end_date=2026-12-01')->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.id', '1')->assertJsonPath('summary.amount', -100)->assertJsonPath('start_date', '2026-12-01');
+        $this->getJson($base.'?start_date=2026-11-30&end_date=2026-11-30')->assertOk()->assertJsonPath('data.0.id', '2');
+        Http::assertSentCount(1);
+        // A larger range must be fetched, not incorrectly answered by the cached subset.
+        $this->getJson($base.'?start_date=2026-10-01&end_date=2026-12-01')->assertOk();
+        Http::assertSentCount(2);
+        $this->getJson($base.'?start_date=2026-12-01&end_date=2026-12-01&refresh=1')->assertOk();
+        Http::assertSentCount(3);
+        $this->travel(121)->seconds();
+        $this->getJson($base.'?start_date=2026-11-30&end_date=2026-11-30')->assertOk();
+        Http::assertSentCount(4);
     }
 
     public function test_each_point_is_isolated_and_refresh_bypasses_cache(): void

@@ -23,11 +23,15 @@ class PointOfSaleActivity
                 ->connectTimeout(min(5, $remaining))->timeout(min(15, $remaining))
                 ->withOptions(['allow_redirects' => false, 'verify' => config('pos.ca_bundle') ?: true])
                 ->get(rtrim($point['url'], '/').'/index.php/api/v1/'.($expenses ? 'expenses' : 'sales'), $params);
-            if (!$response->successful()) throw new RuntimeException(match ($response->status()) {
-                401, 403 => 'La sede no autoriza esta consulta. Revisa los permisos de su clave API.',
-                404 => 'Este reporte no está disponible en la API de esta sede.',
-                default => 'No fue posible consultar la sede. Intenta nuevamente.',
-            });
+            if (!$response->successful()) {
+                \Illuminate\Support\Facades\Log::warning('POS upstream HTTP failure', [
+                    'point' => $point['name'] ?? 'POS', 'endpoint' => $expenses ? 'expenses' : 'sales',
+                    'status' => $response->status(),
+                ]);
+                throw new RuntimeException($response->status() === 404
+                    ? 'Este reporte no está disponible en la API de esta sede.'
+                    : 'La sede no completó la actualización. Puedes reintentar en unos momentos.');
+            }
             $records = $response->json();
             if (!is_array($records) || !array_is_list($records)) throw new RuntimeException('La sede devolvió un formato inesperado.');
             foreach ($records as $record) {

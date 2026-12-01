@@ -70,7 +70,7 @@ export function PointOfSaleTabs() {
     }
     setLoading(true);
     api.get<{ data: SalesSummary }>(`/points-of-sale/${points[selected].id}/sales`, {
-      params: { ...getDateRange('/cierre'), period }, timeout: 60000,
+      params: { ...getDateRange('/cierre'), period }, timeout: 90000,
       signal: controller.signal,
       feedback: false,
     }).then(({ data }) => {

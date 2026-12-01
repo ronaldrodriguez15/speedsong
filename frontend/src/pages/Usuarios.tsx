@@ -1,4 +1,3 @@
-import { getDateRange } from '../services/dateRange';
 import { modules, defaultModules } from "../lib/modules";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, apiError } from "../services/api";
@@ -48,7 +47,7 @@ export function Usuarios() {
     const controller = new AbortController();
     setLoading(true); setError("");
     const timer = setTimeout(() => {
-      api.get<UserPage>("/users", { params: { ...getDateRange('/usuarios'), search, page }, signal: controller.signal, feedback: false })
+      api.get<UserPage>("/users", { params: { search, page }, signal: controller.signal, feedback: false })
         .then(({data}) => {
           if (page > data.last_page) setPage(data.last_page);
           else setResult(data);

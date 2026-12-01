@@ -31,6 +31,7 @@ class PointOfSaleFailureTest extends TestCase
                     $this->assertStringContainsString("HTTP $status", $e->getMessage());
                     $this->assertStringNotContainsString('secret', $e->getMessage());
                     $this->assertStringNotContainsString('private customer data', $e->getMessage());
+                    if ($status === 401) $this->assertStringNotContainsString('rechazó la clave', $e->getMessage());
                 }
             }
         }

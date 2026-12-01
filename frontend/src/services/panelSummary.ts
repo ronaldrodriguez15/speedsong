@@ -7,7 +7,7 @@ export function consolidatePanel(metric: 'sales' | 'receivables' | 'top-products
   const sum = (value: (data: any) => number) => rows.reduce((total, row) => total + value(row.data), 0);
   if (metric === 'sales') return {
     updated_at, total: sum(data => data.total), sale_count: sum(data => data.sale_count),
-    payments: Object.fromEntries(['cash', 'transfer', 'nequi', 'credit', 'other'].map(key => [key, sum(data => data.payments[key] ?? 0)])),
+    payments: Object.fromEntries(['cash', 'contado', 'transfer', 'nequi', 'credit', 'other'].map(key => [key, sum(data => data.payments[key] ?? 0)])),
   };
   if (metric === 'receivables') return {
     updated_at, summary: {

@@ -19,7 +19,7 @@ class PointOfSaleFailure
         ]);
         $reason = match (true) {
             $status >= 300 && $status < 400 => 'La API redirige la consulta. Revisa la URL HTTPS configurada para la sede.',
-            $status === 401 => 'La API rechazó la clave. Revisa la configuración de la sede en el servidor.',
+            $status === 401 => 'La sede no autorizó esta solicitud. El estado HTTP por sí solo no confirma una clave incorrecta; revisa los registros de la API de origen.',
             $status === 403 => 'Acceso rechazado por la API o el servidor de la sede. Revisa permisos y bloqueos de la IP de producción.',
             $status === 404 => 'La ruta de la API no existe. Revisa la URL y la versión de la API de la sede.',
             $status === 429 => 'La sede alcanzó su límite de consultas. Espera un minuto antes de actualizar.',

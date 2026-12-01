@@ -14,9 +14,8 @@ export async function loadPanelMetric(metric: PanelMetric, sources: readonly Sou
   const abort = () => controller.abort();
   signal.addEventListener('abort', abort, { once: true });
   if (signal.aborted) controller.abort();
-  // Allow queued work from all three metrics (15 requests, two slots, one retry).
-  // Each HTTP attempt still times out after 60s; queue time must not consume that timeout.
-  const deadline = setTimeout(abort, 960000);
+  // Five sources, two slots and one retry; waiting in the queue is not an HTTP timeout.
+  const deadline = setTimeout(abort, 600000);
   let completed = 0;
   const received: { point: string; name: string; data: any }[] = [];
   try {
@@ -27,7 +26,7 @@ export async function loadPanelMetric(metric: PanelMetric, sources: readonly Sou
           try {
             response = await api.get(`/points-of-sale/${source.id}/${metric}`, {
               params: { ...range, ...(metric === 'receivables' ? {} : { period }) },
-              signal: controller.signal, feedback: false, timeout: 60000,
+              signal: controller.signal, feedback: false, timeout: 90000,
               // The panel handles its own bounded retries; do not wait minutes on 429.
               rateLimitRetries: 2, transientRetries: 1,
             });
