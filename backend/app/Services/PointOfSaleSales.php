@@ -32,9 +32,7 @@ class PointOfSaleSales
                     'limit' => 1000, 'offset' => $offset, 'verbosity' => 'full',
                 ]);
             if (!$response->successful()) {
-                throw new RuntimeException(in_array($response->status(), [401, 403])
-                    ? 'El punto de venta rechazó la consulta. Revisa los permisos de la clave o espera un minuto antes de reintentar.'
-                    : 'El punto de venta no pudo responder. Intenta nuevamente en unos momentos.');
+                throw PointOfSaleFailure::fromResponse($point, 'sales', $response);
             }
             $sales = $response->json();
             if (!is_array($sales) || !array_is_list($sales)) {

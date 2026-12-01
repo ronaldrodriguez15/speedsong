@@ -1,4 +1,5 @@
 import { DateRangeFilter } from "../DateRangeFilter";
+import { ModuleSelectionProvider } from '../../contexts/ModuleSelectionContext';
 import { getDateRange } from "../../services/dateRange";
 import { canView } from "../../lib/modules";
 import { Boxes, ArrowRightLeft } from "lucide-react";
@@ -54,7 +55,9 @@ function ModuleLayout({ children }: { children: ReactNode }) {
             <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100"><span className="rounded-2xl border border-brand-100 dark:border-brand-800 bg-white dark:bg-slate-900 p-2.5 text-brand-500 dark:text-brand-400 shadow-sm"><PageIcon size={24} /></span>{title}</h1>
           </div>
           {canView(user, location.pathname) && <DateRangeFilter path={location.pathname} onApply={setRange} />}
-          {canView(user, location.pathname) ? <div key={JSON.stringify(range)}>{children}</div> : <p role="alert" className="card p-6">No tienes acceso a este módulo. Selecciona uno de los módulos habilitados en el menú.</p>}
+          <ModuleSelectionProvider>
+            {canView(user, location.pathname) ? <div key={JSON.stringify(range)}>{children}</div> : <p role="alert" className="card p-6">No tienes acceso a este módulo. Selecciona uno de los módulos habilitados en el menú.</p>}
+          </ModuleSelectionProvider>
         </motion.main>
       </div>
     </div>

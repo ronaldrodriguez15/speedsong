@@ -108,5 +108,29 @@ const respond = (status, data) => {
   setTimeout(() => controller.abort(), 1);
   await assert.rejects(pending, error => axios.isCancel(error));
   assert.equal(attempts, 1, 'Navigation cancels pending retries');
+  reset(); attempts = 0;
+  api.defaults.adapter = async config => {
+    attempts++;
+    if (attempts === 1) throw new axios.AxiosError('Gateway timeout', 'ERR_BAD_RESPONSE', config, null, { status: 504, data: {}, config, headers: {} });
+    return { status: 200, data: { total: 4 }, config, headers: {} };
+  };
+  const recovered = await api.get('/points-of-sale/villa/receivables', { feedback: false });
+  assert.equal(recovered.data.total, 4);
+  assert.equal(attempts, 2);
+  assert.equal(calls.length, 0, 'A temporary failure must not produce an error toast');
+  assert.equal(events.length, 0);
+  attempts = 0;
+  api.defaults.adapter = async config => {
+    attempts++;
+    throw new axios.AxiosError('Gateway timeout', 'ERR_BAD_RESPONSE', config, null, { status: 504, data: {}, config, headers: {} });
+  };
+  await assert.rejects(api.get('/points-of-sale/villa/receivables', { feedback: false }));
+  assert.equal(attempts, 2, 'A persistent failure must eventually settle');
+  attempts = 0;
+  const retryController = new AbortController();
+  const retryPending = api.get('/points-of-sale/villa/receivables', { feedback: false, signal: retryController.signal });
+  setTimeout(() => retryController.abort(), 1);
+  await assert.rejects(retryPending, error => axios.isCancel(error));
+  assert.equal(attempts, 1);
   console.log('PASS: feedback, bounded rate-limit retries, cancellation and login isolation.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

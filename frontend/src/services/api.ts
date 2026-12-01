@@ -5,6 +5,7 @@ declare module "axios" {
     feedback?: false | { pending?: string; success?: string; ignoreUnauthorized?: boolean; history?: boolean };
     toastId?: Id;
     rateLimitRetries?: number;
+    transientRetries?: number;
   }
 }
 export interface ApiNotice { id: string; message: string; type: "success" | "error"; time: number; read: boolean; }
@@ -45,6 +46,19 @@ api.interceptors.response.use(response => {
   return response;
 }, async error => {
   const config = error.config;
+  // Keep the caller in its loading state during one retry of a read-only report.
+  const report = config?.url?.startsWith('/points-of-sale/') || ['/inventory', '/transfers/products'].includes(config?.url);
+  if (report && config?.method === 'get' && config.feedback === false && !axios.isCancel(error)
+    && !config.signal?.aborted && (config.transientRetries ?? 0) < 1
+    && ([502, 503, 504].includes(error.response?.status) || ['ECONNABORTED', 'ETIMEDOUT', 'ERR_NETWORK'].includes(error.code))) {
+    await new Promise<void>((resolve, reject) => {
+      const abort = () => { clearTimeout(timer); config.signal?.removeEventListener('abort', abort); reject(new axios.CanceledError()); };
+      const timer = setTimeout(() => { config.signal?.removeEventListener('abort', abort); resolve(); }, 1500);
+      config.signal?.addEventListener('abort', abort, { once: true });
+      if (config.signal?.aborted) abort();
+    });
+    return api.request({ ...config, transientRetries: 1 });
+  }
   // Retry only read-only POS queries, respecting the server's cooldown.
   if (error.response?.status === 429 && config?.method === 'get'
     && config.url?.startsWith('/points-of-sale/') && (config.rateLimitRetries ?? 0) < 2

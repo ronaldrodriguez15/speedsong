@@ -1,3 +1,4 @@
+import { useModuleSelection } from '../contexts/ModuleSelectionContext';
 import { getDateRange } from "../services/dateRange";
 import { useEffect, useRef, useState } from "react";
 import { AllPointsSummary } from '../components/AllPointsSummary';
@@ -16,7 +17,7 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota
 
 export function Cartera() {
   const ranged = Boolean(getDateRange('/cartera').start_date);
-  const [point, setPoint] = useState("all");
+  const [point, setPoint] = useModuleSelection("point", "all");
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [page, setPage] = useState(1);

@@ -1,3 +1,4 @@
+import { useModuleSelection } from '../contexts/ModuleSelectionContext';
 import { ExpenseDetailsModal, type ExpenseSelection } from '../components/ExpenseDetailsModal';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownLeft, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, PackageCheck, ReceiptText, RefreshCw, Search, ShieldCheck, Wallet } from 'lucide-react';
@@ -22,7 +23,7 @@ const day = (value: string) => value.split('-').reverse().join('/');
 export function PointActivity({ kind }: { kind: Kind }) {
   const points = useAllowedPoints();
   const [detail, setDetail] = useState<ExpenseSelection | null>(null);
-  const [selected, setSelected] = useState<string>(points[0]?.id ?? '');
+  const [selected, setSelected] = useModuleSelection<string>('point', points[0]?.id ?? '');
   const point = points.find(p => p.id === selected) ?? points[0];
   const expenses = kind === 'expenses';
   const Icon = expenses ? ReceiptText : ShieldCheck;

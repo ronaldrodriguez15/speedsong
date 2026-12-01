@@ -1,3 +1,4 @@
+import { useModuleSelection } from '../contexts/ModuleSelectionContext';
 import { getDateRange } from '../services/dateRange';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Boxes, Download, Search, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -13,7 +14,7 @@ export function Inventario() {
   function changeMode(value: 'all' | 'search') {
     request.current?.abort(); setMode(value); setData(null); setError(''); setLoading(false); setPage(1);
   }
-  const [point, setPoint] = useState('all');
+  const [point, setPoint] = useModuleSelection('point', 'all');
   const tabs = [{ id: 'all', name: 'Todas las sedes' }, ...pointsOfSale];
   function selectPoint(id: string) {
     request.current?.abort(); setPoint(id); setData(null); setError(''); setLoading(false); setPage(1);

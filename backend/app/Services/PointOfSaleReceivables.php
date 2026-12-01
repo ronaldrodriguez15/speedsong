@@ -188,9 +188,7 @@ class PointOfSaleReceivables
         if ($response->status() === 404 && $path === 'reports/store_account_outstanding') {
             throw new RuntimeException('Esta sede aún no ofrece el reporte de créditos pendientes. Debe habilitarse o actualizarse su API para consultar la cartera.', 501);
         }
-        if (!$response->successful()) throw new RuntimeException(in_array($response->status(), [401, 403])
-            ? 'La sede rechazó la consulta de cartera. Revisa los permisos de la API o reintenta en un minuto.'
-            : 'No fue posible obtener la cartera del punto de venta. Intenta nuevamente.');
+        if (!$response->successful()) throw PointOfSaleFailure::fromResponse($point, $path, $response);
         return $response;
     }
 

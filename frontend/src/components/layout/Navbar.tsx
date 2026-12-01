@@ -2,7 +2,7 @@ import { ChristmasLights } from '../ui/ChristmasDecor';
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellOff, CheckCheck, ChevronDown, Menu, CalendarDays, Wifi, WifiOff, LogOut, ShieldCheck, UserRound, Users, LayoutDashboard, CheckCircle2, CircleAlert, Trash2, X } from "lucide-react";
+import { Bell, BellOff, CheckCheck, ChevronDown, Menu, CalendarDays, LogOut, ShieldCheck, UserRound, Users, LayoutDashboard, CheckCircle2, CircleAlert, Trash2, X } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useNotifications } from "../../contexts/NotificationContext";
 import { ThemeToggle } from "../ui/ThemeToggle";
@@ -12,7 +12,6 @@ export function Navbar({ onMenuClick }: { onMenuClick: () => void }) {
   const { items, unread, markAll, clear, markRead } = useNotifications();
   const [panel, setPanel] = useState<"notifications" | "profile" | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const [online, setOnline] = useState(navigator.onLine);
   const root = useRef<HTMLElement>(null);
   const bell = useRef<HTMLButtonElement>(null);
   const profile = useRef<HTMLButtonElement>(null);
@@ -33,9 +32,7 @@ export function Navbar({ onMenuClick }: { onMenuClick: () => void }) {
   }, [panel]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30000);
-    const update = () => setOnline(navigator.onLine);
-    window.addEventListener("online", update); window.addEventListener("offline", update);
-    return () => { window.clearInterval(timer); window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+    return () => { window.clearInterval(timer); };
   }, []);
   return <header ref={root} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setPanel(null); }} className="sticky top-0 z-30 grid min-h-16 md:min-h-[82px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 md:py-3 md:grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto] border-b border-white/15 bg-brand-500 text-white px-4 shadow-[0_4px_30px_-20px_#64748b] backdrop-blur-xl sm:px-7 lg:px-9">
     <ChristmasLights />
@@ -46,9 +43,7 @@ export function Navbar({ onMenuClick }: { onMenuClick: () => void }) {
       <div className="hidden items-center gap-3 md:flex">
         <span className="rounded-xl bg-white/15 p-2.5"><CalendarDays size={21} /></span>
         <div><p className="text-sm font-semibold capitalize">{now.toLocaleDateString('es-CO', { timeZone: 'America/Bogota', weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <p className="mt-0.5 flex items-center gap-2 text-xs text-white/85">{now.toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' })} · Colombia
-            {online ? <Wifi size={13} /> : <WifiOff size={13} />}<span role="status">{online ? 'Red disponible' : 'Sin conexión'}</span>
-          </p>
+          <p className="mt-0.5 flex items-center gap-2 text-xs text-white/85">{now.toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' })} · Colombia</p>
         </div>
       </div>
     </div>

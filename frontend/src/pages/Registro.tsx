@@ -1,3 +1,4 @@
+import { useModuleSelection } from '../contexts/ModuleSelectionContext';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, CircleAlert, ClipboardList, LoaderCircle, RefreshCw, ShieldAlert } from 'lucide-react';
 import { PointOfSaleSelector, useAllowedPoints } from '../components/PointOfSaleSelector';
@@ -12,7 +13,7 @@ const dateLabel = (value: string) => value.split('-').reverse().join('/');
 
 export function Registro() {
   const points = useAllowedPoints();
-  const [selected, setSelected] = useState<string>(points[0]?.id ?? '');
+  const [selected, setSelected] = useModuleSelection<string>('point', points[0]?.id ?? '');
   const point = points.find(item => item.id === selected) ?? points[0];
   const [action, setAction] = useState('all');
   const [page, setPage] = useState(1);

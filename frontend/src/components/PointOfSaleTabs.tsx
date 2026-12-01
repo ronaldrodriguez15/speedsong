@@ -1,3 +1,4 @@
+import { useModuleSelection } from '../contexts/ModuleSelectionContext';
 import { getDateRange } from '../services/dateRange';
 import { useAllowedPoints } from "./PointOfSaleSelector";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -34,7 +35,7 @@ const methods = [
 export function PointOfSaleTabs() {
   const points = [{ id: "all", name: "Todos los puntos" }, ...useAllowedPoints()];
   const [detail, setDetail] = useState<SalesDetailSelection | null>(null);
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useModuleSelection("pointIndex", 0);
   const [summary, setSummary] = useState<{ key: string; data: SalesSummary } | null>(null);
   const [period, setPeriod] = useState<Period>("today");
   const [currentDay, setCurrentDay] = useState(today);
@@ -137,9 +138,9 @@ export function PointOfSaleTabs() {
           <button type="button" disabled={busy} onClick={refresh} className="btn-quiet" aria-label="Actualizar ventas"><RefreshCw size={16} className={busy ? "animate-spin" : ""} /><span className="hidden sm:inline">Actualizar</span></button>
         </div>
       </div>
-      <div role="group" aria-label="Período de ventas" className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-2 dark:bg-slate-800/50 sm:flex sm:flex-wrap">
+      {!getDateRange('/cierre').start_date && <div role="group" aria-label="Período de ventas" className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-2 dark:bg-slate-800/50 sm:flex sm:flex-wrap">
         {periods.map(item => <button type="button" key={item.id} aria-pressed={period === item.id} onClick={() => setPeriod(item.id)} className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${period === item.id ? "bg-brand-500 text-white shadow-sm" : "text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-700"}`}>{item.label}</button>)}
-      </div>
+      </div>}
       {visibleSummary && <p className="mt-4 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"><CalendarDays size={15} />{displayDate(visibleSummary.start_date)}{visibleSummary.start_date !== visibleSummary.end_date && <> — {displayDate(visibleSummary.end_date)}</>} · Colombia {busy && <span role="status" className="ml-auto">Actualizando...</span>}</p>}
       {visibleError && visibleSummary && <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">No se actualizaron los datos. Se muestra la última consulta disponible. {visibleError}</p>}
       {busy && !visibleSummary ? <div role="status" aria-live="polite" className="mt-6 space-y-4"><div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400"><LoaderCircle size={17} className="animate-spin" />Consultando ventas de {point.name}...</div><div className="h-36 animate-pulse rounded-2xl bg-brand-50 dark:bg-brand-900/40" /><div className="grid grid-cols-2 gap-4 xl:grid-cols-4">{methods.map(method => <div key={method.key} className="h-36 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />)}</div></div>

@@ -1,3 +1,4 @@
+import { useModuleSelection } from '../contexts/ModuleSelectionContext';
 import { canView } from "../lib/modules";
 import { getDateRange } from "../services/dateRange";
 import { useEffect, useRef, useState } from "react";
@@ -37,7 +38,7 @@ export function Panel() {
   const { user } = useAuth();
   const pointsOfSale = useAllowedPoints();
   const canViewSales = pointsOfSale.length > 0;
-  const [point, setPoint] = useState("all");
+  const [point, setPoint] = useModuleSelection("point", "all");
   const [period, setPeriod] = useState<(typeof periods)[number]["id"]>("today");
   const periodDescription = getDateRange('/').start_date ? `del ${getDateRange('/').start_date} al ${getDateRange('/').end_date}` : periods.find(
     (item) => item.id === period,
@@ -55,7 +56,7 @@ export function Panel() {
       const previous = cache.current.get(key);
       setter({ ...previous, loading: true, error: undefined, note: "Consultando puntos de venta…" });
       const result = await loadPanelMetric(metric, sources, period, point === "all", controller.signal,
-        note => { if (!controller.signal.aborted) setter({ ...previous, loading: true, note }); }, getDateRange('/'));
+        (note, partial) => { if (!controller.signal.aborted) setter(partial ?? { ...previous, loading: true, note }); }, getDateRange('/'));
       if (controller.signal.aborted) return;
       if (result.data) cache.current.set(key, result);
       setter(result.error && previous?.data ? { ...result, data: previous.data, note: "Se conserva la última consulta correcta; no se pudo actualizar." } : result);
@@ -65,6 +66,7 @@ export function Panel() {
     if (canView(user, "/mas-vendidos")) void load("top-products", setTop);
     return () => controller.abort();
   }, [point, period, refresh, pointsOfSale, user]);
+  const reportsLoading = (canViewSales && sales.loading) || (canView(user, '/cartera') && credit.loading) || (canView(user, '/mas-vendidos') && top.loading);
   const cards = [
     ...(canViewSales
       ? [
@@ -85,7 +87,7 @@ export function Panel() {
         ]
       : []),
     {
-      label: "Cartera pendiente",
+      label: getDateRange('/').start_date ? "Movimiento neto de cartera" : "Cartera pendiente",
       value: credit.data ? formatCurrency(credit.data.summary.amount) : "—",
       state: credit,
       href: "/cartera",
@@ -104,7 +106,7 @@ export function Panel() {
   ];
   return (
     <div className="space-y-5 text-slate-800 dark:text-slate-100">
-      <div
+      {!getDateRange('/').start_date && <div
         role="group"
         aria-label="Período del panel"
         className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-2 dark:bg-slate-800/50 sm:flex sm:flex-wrap"
@@ -120,7 +122,7 @@ export function Panel() {
             {item.label}
           </button>
         ))}
-      </div>
+      </div>}
       <PointOfSaleSelector
         selected={point}
         onChange={setPoint}
@@ -146,9 +148,7 @@ export function Panel() {
           type="button"
           className="btn-quiet"
           onClick={() => setRefresh((value) => value + 1)}
-          disabled={
-            credit.loading || top.loading || (!!canViewSales && sales.loading)
-          }
+          disabled={reportsLoading}
         >
           <RefreshCw size={16} />
           Actualizar
@@ -169,7 +169,7 @@ export function Panel() {
                 {card.state.loading && !card.state.data ? "Cargando…" : card.value}
               </p>
               <p className="mt-2 text-xs text-slate-500">
-                {(card.state.error ? (card.state.data ? "Datos anteriores. " : "") + card.state.error : undefined) ||
+                {(card.state.error ? (reportsLoading ? "Los demás reportes siguen cargando. Esta consulta queda pendiente de completar." : (card.state.data ? "Se conserva la consulta anterior. " : "") + "Consulta sin completar. Pulsa Actualizar para reintentar.") : undefined) ||
                   card.state.note ||
                   (card.state.data?.updated_at
                     ? "Actualizado: " +
@@ -192,13 +192,14 @@ export function Panel() {
                 ? "Las cinco combinaciones de producto y sede con más unidades netas. Cada sede se muestra por separado."
                 : "Por unidades netas vendidas, descontando devoluciones."}
             </p>
-            {top.loading ? (
+            {top.note && top.data && <p role="status" className="mt-3 text-xs text-slate-500">{top.note}</p>}
+            {top.loading && !top.data ? (
               <p role="status" className="py-8 text-sm text-slate-500">
                 {top.note || "Consultando ventas…"}
               </p>
-            ) : top.error ? (
-              <p role="alert" className="py-5 text-sm text-amber-600">
-                {top.error}
+            ) : top.error && !top.data ? (
+              <p role="status" className="py-5 text-sm text-slate-500">
+                {reportsLoading ? 'Los demás reportes siguen cargando. El ranking queda pendiente de completar.' : 'El ranking quedó sin completar. Pulsa Actualizar para reintentar.'}
               </p>
             ) : !top.data?.products.length ? (
               <p className="py-8 text-sm text-slate-500">
@@ -254,7 +255,7 @@ export function Panel() {
                   >
                     <p className="text-xs text-slate-500">{label}</p>
                     <p className="mt-2 break-words font-bold">
-                      {sales.loading
+                      {sales.loading && !sales.data
                         ? "…"
                         : sales.data
                           ? formatCurrency(sales.data.payments[key])

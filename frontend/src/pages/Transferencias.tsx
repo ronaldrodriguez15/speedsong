@@ -1,3 +1,4 @@
+import { useModuleSelection } from '../contexts/ModuleSelectionContext';
 import { findTransferMatch, type TransferMatch } from '../services/transferMatch';
 import { getDateRange } from '../services/dateRange';
 import { canView } from "../lib/modules";
@@ -132,8 +133,8 @@ function ProductPicker({ side, point, otherPoint, selected, sourceProduct, onPoi
 
 export function Transferencias() {
   const { user } = useAuth();
-  const [origin, setOrigin] = useState('');
-  const [destination, setDestination] = useState('');
+  const [origin, setOrigin] = useModuleSelection('origin', '');
+  const [destination, setDestination] = useModuleSelection('destination', '');
   const [outgoing, setOutgoing] = useState<Product | null>(null);
   const [incoming, setIncoming] = useState<Product | null>(null);
   const [version, setVersion] = useState(0);
