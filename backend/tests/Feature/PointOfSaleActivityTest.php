@@ -52,11 +52,11 @@ class PointOfSaleActivityTest extends TestCase
         $this->actingAs(User::factory()->create(['is_admin' => true]));
         Http::fakeSequence()->push(array_map(fn ($id) => $this->expense($id), range(1, 100)), 200, ['x-total-records' => '102'])
             ->push([$this->expense(101, ['expense_date' => '2026-11-30']), $this->expense(102, ['expense_description' => 'Arriendo'])], 200, ['x-total-records' => '102']);
-        $this->getJson('/api/points-of-sale/villa/expenses?start_date=2026-12-01&end_date=2026-12-01')->assertOk()->assertJsonCount(20, 'data')
+        $this->getJson('/api/points-of-sale/villa/expenses?start_date=2026-12-01&end_date=2026-12-01')->assertOk()->assertJsonCount(10, 'data')
             ->assertJsonPath('total', 101)->assertJsonPath('summary.amount', 10125.25)->assertJsonPath('summary.tax', 1924.05)
             ->assertJsonPath('start_date', '2026-12-01')->assertDontSee('secret-test-key');
         $this->getJson('/api/points-of-sale/villa/expenses?start_date=2026-12-01&end_date=2026-12-01&search=Arriendo')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', '102');
-        $this->getJson('/api/points-of-sale/villa/expenses?start_date=2026-12-01&end_date=2026-12-01&page=6')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/points-of-sale/villa/expenses?start_date=2026-12-01&end_date=2026-12-01&page=11')->assertOk()->assertJsonCount(1, 'data');
         Http::assertSentCount(2);
         Http::assertSent(fn ($r) => str_contains($r->url(), '/expenses') && $r['limit'] === 100 && $r['offset'] === 100);
     }
@@ -165,4 +165,40 @@ class PointOfSaleActivityTest extends TestCase
             $this->getJson("/api/points-of-sale/villa/$endpoint")->assertStatus(502)->assertJsonMissingPath('data')->assertDontSee('private server text');
         }
     }
+    public function test_all_points_merge_rows_paginate_and_reuse_individual_caches(): void
+    {
+        $this->actingAs(User::factory()->create(['module_ids' => ['gastos', 'garantias'], 'point_ids' => ['villa', 'local']]));
+        foreach (['expenses', 'returns'] as $kind) {
+            Cache::flush();
+            $rows = array_map(fn ($id) => $kind === 'expenses' ? $this->expense($id) : $this->sale($id), range(1, 7));
+            Http::fake(['*/'.($kind === 'expenses' ? 'expenses' : 'sales').'*' => Http::response($rows, 200)]);
+            $url = '/api/points-of-sale/all/'.$kind.'?start_date=2026-12-01&end_date=2026-12-01';
+            $first = $this->getJson($url)->assertOk()->assertJsonCount(10, 'data')->assertJsonCount(2, 'points')
+                ->assertJsonPath('total', 14)->assertJsonPath('last_page', 2)->assertJsonPath('per_page', 10)
+                ->assertJsonPath('summary.amount', $kind === 'expenses' ? 1403.5 : -1400);
+            $second = $this->getJson($url.'&page=2')->assertOk()->assertJsonCount(4, 'data');
+            $identities = collect([...$first->json('data'), ...$second->json('data')])->map(fn ($row) => $row['point'].':'.$row['id']);
+            $this->assertCount(14, $identities->unique());
+            $this->assertEqualsCanonicalizing(['villa', 'local'], array_column($first->json('points'), 'id'));
+            $this->getJson('/api/points-of-sale/villa/'.$kind.'?start_date=2026-12-01&end_date=2026-12-01')
+                ->assertOk()->assertJsonPath('total', 7);
+            $this->getJson($url.'&search=missing')->assertOk()->assertJsonPath('total', 0)->assertJsonPath('summary.amount', 0);
+            Http::assertSentCount(2);
+        }
+    }
+
+    public function test_all_points_enforces_permissions_and_never_returns_partial_totals(): void
+    {
+        foreach (['expenses' => 'gastos', 'returns' => 'garantias'] as $kind => $module) {
+            Cache::flush();
+            $user = User::factory()->create(['module_ids' => [], 'point_ids' => ['villa', 'local']]);
+            $this->actingAs($user)->getJson('/api/points-of-sale/all/'.$kind)->assertForbidden();
+            $user->forceFill(['module_ids' => [$module], 'point_ids' => []])->save();
+            $this->getJson('/api/points-of-sale/all/'.$kind)->assertForbidden();
+            $user->forceFill(['point_ids' => ['villa', 'local']])->save();
+            Http::fakeSequence()->push([$kind === 'expenses' ? $this->expense(1) : $this->sale(1)], 200)->push([], 401);
+            $this->getJson('/api/points-of-sale/all/'.$kind)->assertStatus(502)->assertJsonMissingPath('summary');
+        }
+    }
+
 }

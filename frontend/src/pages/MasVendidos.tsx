@@ -1,5 +1,4 @@
 import { useModuleSelection } from '../contexts/ModuleSelectionContext';
-import { getDateRange } from '../services/dateRange';
 import { PointOfSaleSelector, useAllowedPoints } from "../components/PointOfSaleSelector";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -92,7 +91,7 @@ export function MasVendidos() {
     setLoading(true);
     api
       .get<{ data: Ranking }>(`/points-of-sale/${point}/top-products`, {
-        params: { ...getDateRange('/mas-vendidos'), period, limit, search: search || undefined, refresh: refresh ? 1 : undefined },
+        params: { period, limit, search: search || undefined, refresh: refresh ? 1 : undefined },
         signal: controller.signal,
         feedback: false,
         timeout: 90000,
@@ -149,7 +148,7 @@ export function MasVendidos() {
             Actualizar
           </button>
         </div>
-        {!getDateRange('/mas-vendidos').start_date && <div
+        <div
           role="group"
           aria-label="Período de ventas"
           className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-2 dark:bg-slate-800/50 sm:flex sm:flex-wrap"
@@ -165,7 +164,7 @@ export function MasVendidos() {
               {item.label}
             </button>
           ))}
-        </div>}
+        </div>
         <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); const value = Number(limitDraft); if (Number.isSafeInteger(value) && value > 0) setLimit(value); }}>
           <label className="text-sm font-medium" htmlFor="top-limit">Cantidad de productos
             <input id="top-limit" type="number" min="1" step="1" required value={limitDraft} onChange={event => setLimitDraft(event.target.value)} className="field mt-2 w-40" />

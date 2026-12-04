@@ -14,7 +14,8 @@ export function Usuarios() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [submittedSearch, setSubmittedSearch] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -43,20 +44,20 @@ export function Usuarios() {
     setOpen(false); setError("");
   }
   useEffect(() => {
-    if (!user?.is_admin) { setLoading(false); return; }
+    if (submittedSearch === null || !user?.is_admin) { setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true); setError("");
     const timer = setTimeout(() => {
-      api.get<UserPage>("/users", { params: { search, page }, signal: controller.signal, feedback: false })
+      api.get<UserPage>("/users", { params: { search: submittedSearch, page }, signal: controller.signal, feedback: false })
         .then(({data}) => {
           if (page > data.last_page) setPage(data.last_page);
           else setResult(data);
         })
         .catch(e => { if (!controller.signal.aborted) setError(apiError(e)); })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    }, search.trim() ? 250 : 0);
+    }, 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [search, page, version, user?.is_admin]);
+  }, [submittedSearch, page, version, user?.is_admin]);
   if (!user?.is_admin) return <p className="rounded-xl bg-white dark:bg-slate-900 p-6">Solo los administradores pueden gestionar usuarios.</p>;
   function startEdit(item: AuthUser | null) {
     setEditing(item); setForm(item ? { ...emptyForm, name: item.name, email: item.email, is_admin: item.is_admin, module_ids: item.module_ids ?? [...defaultModules], point_ids: item.point_ids ?? [] } : emptyForm);
@@ -127,8 +128,8 @@ export function Usuarios() {
       </form>
     </dialog>}
     <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-      <div className="flex flex-wrap items-end justify-between gap-3"><label className="block w-full max-w-md text-sm font-medium">Buscar usuario<span className="relative mt-2 block"><Search size={18} className="absolute left-3 top-3.5 text-slate-400 dark:text-slate-400" /><input className="field pl-10" type="search" maxLength={255} placeholder="Nombre o correo..." value={search} onChange={e => {setSearch(e.target.value); setPage(1);}} /></span></label><button className="btn-quiet" disabled={loading || busy} onClick={() => setVersion(v => v + 1)}><RefreshCw size={17} className={loading ? "animate-spin" : ""} />Actualizar</button></div>
-      {loading && !result ? <p role="status" className="flex items-center justify-center gap-3 py-12 text-slate-500 dark:text-slate-400"><LoaderCircle size={22} className="animate-spin text-brand-500 dark:text-brand-400" />Cargando usuarios...</p> : <div className="overflow-x-auto">
+      <form onSubmit={e => { e.preventDefault(); setSubmittedSearch(search); setPage(1); setVersion(v => v + 1); }} className="flex flex-wrap items-end justify-between gap-3"><label className="block w-full max-w-md text-sm font-medium">Buscar usuario<span className="relative mt-2 block"><Search size={18} className="absolute left-3 top-3.5 text-slate-400 dark:text-slate-400" /><input className="field pl-10" type="search" maxLength={255} placeholder="Nombre o correo..." value={search} onChange={e => setSearch(e.target.value)} /></span></label><button className="btn-quiet" disabled={loading || busy} type="submit"><RefreshCw size={17} className={loading ? "animate-spin" : ""} />Consultar</button></form>
+      {submittedSearch === null ? <p className="py-10 text-center text-slate-500">Selecciona los filtros y pulsa Consultar.</p> : loading && !result ? <p role="status" className="flex items-center justify-center gap-3 py-12 text-slate-500 dark:text-slate-400"><LoaderCircle size={22} className="animate-spin text-brand-500 dark:text-brand-400" />Cargando usuarios...</p> : <div className="overflow-x-auto">
         <table className="mt-5 w-full text-left text-sm">
           <thead><tr className="border-b text-slate-500 dark:text-slate-400">{["Nombre", "Correo", "Rol", "Acciones"].map(h => <th key={h} className="p-3">{h}</th>)}</tr></thead>
           <tbody>{result?.data.map((item, index) => <motion.tr initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * .025 }} key={item.id} className="border-b border-slate-100 dark:border-slate-800 transition-colors hover:bg-brand-50/30 dark:hover:bg-brand-900/30">

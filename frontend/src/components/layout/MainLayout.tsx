@@ -54,7 +54,7 @@ function ModuleLayout({ children }: { children: ReactNode }) {
             <Snowman className="pointer-events-none absolute right-0 top-0 h-20 w-16 select-none" />
             <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100"><span className="rounded-2xl border border-brand-100 dark:border-brand-800 bg-white dark:bg-slate-900 p-2.5 text-brand-500 dark:text-brand-400 shadow-sm"><PageIcon size={24} /></span>{title}</h1>
           </div>
-          {location.pathname !== '/usuarios' && canView(user, location.pathname) && <DateRangeFilter path={location.pathname} onApply={setRange} />}
+          {!['/', '/inventario', '/transferencias', '/mas-vendidos', '/usuarios'].includes(location.pathname) && canView(user, location.pathname) && <DateRangeFilter path={location.pathname} onApply={setRange} />}
           <ModuleSelectionProvider>
             {canView(user, location.pathname) ? <div key={JSON.stringify(range)}>{children}</div> : <p role="alert" className="card p-6">No tienes acceso a este módulo. Selecciona uno de los módulos habilitados en el menú.</p>}
           </ModuleSelectionProvider>

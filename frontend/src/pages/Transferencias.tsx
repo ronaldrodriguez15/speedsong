@@ -1,6 +1,5 @@
 import { useModuleSelection } from '../contexts/ModuleSelectionContext';
 import { findTransferMatch, type TransferMatch } from '../services/transferMatch';
-import { getDateRange } from '../services/dateRange';
 import { canView } from "../lib/modules";
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
@@ -32,11 +31,6 @@ function ProductPicker({ side, point, otherPoint, selected, sourceProduct, onPoi
   useEffect(() => () => request.current?.abort(), []);
   const outgoing = side === 'salida';
   const Icon = outgoing ? ArrowUpFromLine : ArrowDownToLine;
-  useEffect(() => {
-    if (outgoing || !point || !sourceProduct) return;
-    void locateIncoming();
-    return () => request.current?.abort();
-  }, [point, sourceProduct]);
   async function locateIncoming() {
     if (!point || !sourceProduct) return;
     request.current?.abort();
@@ -70,7 +64,7 @@ function ProductPicker({ side, point, otherPoint, selected, sourceProduct, onPoi
     setLoading(true); setError(''); setResult(null); onSelect(null);
     try {
       const response = await api.get<{ data: InventoryResult }>('/transfers/products', {
-        params: { ...getDateRange('/transferencias'), point, other_point: otherPoint || undefined, search: query, field: searchField, page },
+        params: { point, other_point: otherPoint || undefined, search: query, field: searchField, page },
         signal: controller.signal, feedback: false, timeout: 60000,
       });
       if (!controller.signal.aborted) {
@@ -86,7 +80,7 @@ function ProductPicker({ side, point, otherPoint, selected, sourceProduct, onPoi
   return <section className="card min-w-0 overflow-hidden">
     <header className="flex items-center gap-3 border-b border-slate-100 p-5 dark:border-slate-800 sm:p-6">
       <span className={`rounded-2xl p-3 ${outgoing ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'}`}><Icon size={23} /></span>
-      <div><h2 className="text-lg font-semibold">Producto de {side}</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{outgoing ? 'Busca por referencia o nombre en la sede de origen.' : 'Al elegir destino se busca el producto de salida en esa sede.'}</p></div>
+      <div><h2 className="text-lg font-semibold">Producto de {side}</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{outgoing ? 'Busca por referencia o nombre en la sede de origen.' : 'Elige el destino y pulsa Consultar para buscar el producto de salida.'}</p></div>
     </header>
     <div className="space-y-5 p-5 sm:p-6">
       <label className="block text-sm font-medium" htmlFor={`${side}-point`}>Punto de venta de {outgoing ? 'origen' : 'destino'}
@@ -97,6 +91,7 @@ function ProductPicker({ side, point, otherPoint, selected, sourceProduct, onPoi
           </select><ChevronDown size={17} className="pointer-events-none absolute right-3 top-3.5 text-slate-400" />
         </span>
       </label>
+      {!outgoing && <button type="button" className="btn-primary" disabled={!point || !sourceProduct || loading} onClick={() => void locateIncoming()}>Consultar</button>}
       {outgoing && <form onSubmit={find} className="space-y-2">
         <label htmlFor={`${side}-field`} className="block text-sm font-medium">Buscar por</label>
         <select id={`${side}-field`} value={field} className="field" onChange={event => { request.current?.abort(); setField(event.target.value as 'product_id' | 'name'); setLoading(false); setResult(null); setError(''); onSelect(null); }}><option value="product_id">Referencia</option><option value="name">Nombre</option></select>
@@ -105,7 +100,7 @@ function ProductPicker({ side, point, otherPoint, selected, sourceProduct, onPoi
           <input ref={input} id={`${side}-reference`} className="field min-w-0 flex-1" placeholder={field === 'name' ? 'Ej. Guitarra acústica' : 'Ej. SG 129C'} maxLength={100} required disabled={!point} value={search} onChange={event => {
             request.current?.abort(); setLoading(false); setSearch(event.target.value); setResult(null); setError(''); onSelect(null);
           }} />
-          <button type="submit" className="btn-primary justify-center" disabled={!point || !search.trim() || loading}>{loading ? <LoaderCircle size={18} className="animate-spin" /> : <Search size={18} />}Buscar</button>
+          <button type="submit" className="btn-primary justify-center" disabled={!point || !search.trim() || loading}>{loading ? <LoaderCircle size={18} className="animate-spin" /> : <Search size={18} />}Consultar</button>
         </div>
       </form>}
       {error && <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300"><p>{error}</p><button type="button" className="mt-2 font-semibold underline" onClick={() => void (outgoing ? find() : locateIncoming())}>Reintentar búsqueda</button></div>}
@@ -126,7 +121,7 @@ function ProductPicker({ side, point, otherPoint, selected, sourceProduct, onPoi
           {(result.page > 1 || result.has_more) && <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="text-slate-500 dark:text-slate-400">Página {result.page}</span><div className="flex gap-2"><button type="button" className="btn-quiet" disabled={result.page === 1} onClick={() => void find(undefined, result.page - 1)}>Anterior</button><button type="button" className="btn-quiet" disabled={!result.has_more} onClick={() => void find(undefined, result.page + 1)}>Siguiente</button></div></div>}
           <p className="text-xs text-slate-500 dark:text-slate-400">Consultado: {new Date(result.updated_at).toLocaleString('es-CO')}</p>
         </div>
-        : !error && <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center dark:border-slate-700"><Package size={30} className="mx-auto mb-3 text-slate-300 dark:text-slate-500" /><p className="text-sm text-slate-500 dark:text-slate-400">{point ? outgoing ? 'Busca el producto por nombre o referencia.' : 'Selecciona primero el producto de salida.' : outgoing ? 'Selecciona primero el punto de venta.' : sourceProduct ? 'Selecciona la bodega de destino para encontrar este mismo producto.' : 'Selecciona primero el producto de salida.'}</p></div>}
+        : !error && <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center dark:border-slate-700"><Package size={30} className="mx-auto mb-3 text-slate-300 dark:text-slate-500" /><p className="text-sm text-slate-500 dark:text-slate-400">{point ? outgoing ? 'Busca el producto por nombre o referencia.' : 'Selecciona primero el producto de salida.' : outgoing ? 'Selecciona primero el punto de venta.' : sourceProduct ? 'Selecciona la bodega de destino y pulsa Consultar.' : 'Selecciona primero el producto de salida.'}</p></div>}
     </div>
   </section>;
 }
